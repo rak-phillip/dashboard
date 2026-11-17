@@ -1,0 +1,256 @@
+{
+  "name": "Checkout readiness probe",
+  "description": "Replay of an agent answering \"Why isn't checkout becoming ready?\". A2UI v1.0 messages using only Basic Catalog components, so any v1.0 renderer can display it. Steps run in order; a step with waitFor pauses until the renderer emits that action. The patch confirmation between the review_patch action and the rollout step is app-owned and is not part of the agent's messages.",
+  "protocolVersion": "1.0",
+  "steps": [
+    {
+      "label": "1. Workload summary and unhealthy pods",
+      "delayMs": 300,
+      "messages": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "checkout-diagnosis",
+            "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+            "sendDataModel": true
+          }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/",
+            "value": {
+              "workload": {
+                "kind": "Deployment",
+                "name": "checkout",
+                "namespace": "a2ui-demo",
+                "ready": 0,
+                "desired": 3,
+                "image": "nginxinc/nginx-unprivileged:1.27-alpine"
+              },
+              "pods": [
+                { "name": "checkout-7c9d8f6b5-4kq2x", "phase": "Running", "ready": "0/1", "restarts": 0 },
+                { "name": "checkout-7c9d8f6b5-9hz7m", "phase": "Running", "ready": "0/1", "restarts": 0 },
+                { "name": "checkout-7c9d8f6b5-tq6wd", "phase": "Running", "ready": "0/1", "restarts": 0 }
+              ]
+            }
+          }
+        },
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "checkout-diagnosis",
+            "components": [
+              { "id": "root", "component": "Column", "align": "stretch", "children": ["title", "summary_card"] },
+              { "id": "title", "component": "Text", "text": "## Why checkout isn't ready" },
+              { "id": "summary_card", "component": "Card", "child": "summary_column" },
+              { "id": "summary_column", "component": "Column", "align": "stretch", "children": ["summary_row", "summary_divider", "pods_heading", "pod_list"] },
+              { "id": "summary_row", "component": "Row", "justify": "spaceBetween", "align": "center", "children": ["summary_name", "summary_ready"] },
+              {
+                "id": "summary_name",
+                "component": "Text",
+                "weight": 1,
+                "text": { "@call": "formatString", "args": { "value": "**${/workload/kind} ${/workload/namespace}/${/workload/name}**" } }
+              },
+              {
+                "id": "summary_ready",
+                "component": "Text",
+                "text": { "@call": "formatString", "args": { "value": "Ready ${/workload/ready}/${/workload/desired}" } }
+              },
+              { "id": "summary_divider", "component": "Divider" },
+              { "id": "pods_heading", "component": "Text", "variant": "caption", "text": "Pods" },
+              { "id": "pod_list", "component": "List", "children": { "componentId": "pod_row", "path": "/pods" } },
+              { "id": "pod_row", "component": "Row", "justify": "spaceBetween", "children": ["pod_name", "pod_phase", "pod_ready"] },
+              { "id": "pod_name", "component": "Text", "weight": 2, "text": { "@path": "name" } },
+              { "id": "pod_phase", "component": "Text", "weight": 1, "text": { "@path": "phase" } },
+              {
+                "id": "pod_ready",
+                "component": "Text",
+                "weight": 1,
+                "text": { "@call": "formatString", "args": { "value": "Ready ${ready}" } }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "2. Readiness-probe evidence",
+      "delayMs": 1200,
+      "messages": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/evidence",
+            "value": {
+              "probePort": 8081,
+              "containerPort": 8080,
+              "events": [
+                { "reason": "Unhealthy", "count": 41, "message": "Readiness probe failed: Get \"http://10.42.0.15:8081/\": dial tcp 10.42.0.15:8081: connect: connection refused" },
+                { "reason": "Unhealthy", "count": 39, "message": "Readiness probe failed: Get \"http://10.42.0.16:8081/\": dial tcp 10.42.0.16:8081: connect: connection refused" }
+              ]
+            }
+          }
+        },
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "checkout-diagnosis",
+            "components": [
+              { "id": "root", "component": "Column", "align": "stretch", "children": ["title", "summary_card", "evidence_card"] },
+              { "id": "evidence_card", "component": "Card", "child": "evidence_column" },
+              { "id": "evidence_column", "component": "Column", "align": "stretch", "children": ["evidence_heading", "evidence_explanation", "evidence_ports", "events_heading", "event_list"] },
+              { "id": "evidence_heading", "component": "Text", "text": "### The readiness probe checks the wrong port" },
+              {
+                "id": "evidence_explanation",
+                "component": "Text",
+                "text": "The containers are running, but Kubernetes never marks them Ready because every readiness check is refused."
+              },
+              {
+                "id": "evidence_ports",
+                "component": "Text",
+                "text": { "@call": "formatString", "args": { "value": "Probe: HTTP GET on port **${/evidence/probePort}**. Container listens on port **${/evidence/containerPort}**." } }
+              },
+              { "id": "events_heading", "component": "Text", "variant": "caption", "text": "Recent events" },
+              { "id": "event_list", "component": "List", "children": { "componentId": "event_row", "path": "/evidence/events" } },
+              { "id": "event_row", "component": "Column", "children": ["event_reason", "event_message"] },
+              {
+                "id": "event_reason",
+                "component": "Text",
+                "text": { "@call": "formatString", "args": { "value": "**${reason}** (×${count})" } }
+              },
+              { "id": "event_message", "component": "Text", "variant": "caption", "text": { "@path": "message" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "3. Editable proposed correction",
+      "delayMs": 1200,
+      "messages": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/proposal",
+            "value": { "container": "checkout", "port": "8080" }
+          }
+        },
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "checkout-diagnosis",
+            "components": [
+              { "id": "root", "component": "Column", "align": "stretch", "children": ["title", "summary_card", "evidence_card", "proposal_card"] },
+              { "id": "proposal_card", "component": "Card", "child": "proposal_column" },
+              { "id": "proposal_column", "component": "Column", "align": "stretch", "children": ["proposal_heading", "proposal_text", "proposal_port", "proposal_actions"] },
+              { "id": "proposal_heading", "component": "Text", "text": "### Suggested fix" },
+              { "id": "proposal_text", "component": "Text", "text": "Point the readiness probe at the port the container listens on. You can adjust the port before reviewing the change." },
+              {
+                "id": "proposal_port",
+                "component": "TextField",
+                "label": "Readiness probe port",
+                "variant": "number",
+                "value": { "@path": "/proposal/port" }
+              },
+              { "id": "proposal_actions", "component": "Row", "justify": "end", "children": ["review_button"] },
+              {
+                "id": "review_button",
+                "component": "Button",
+                "variant": "primary",
+                "child": "review_label",
+                "action": {
+                  "event": {
+                    "name": "review_patch",
+                    "context": {
+                      "kind": { "@path": "/workload/kind" },
+                      "namespace": { "@path": "/workload/namespace" },
+                      "name": { "@path": "/workload/name" },
+                      "container": { "@path": "/proposal/container" },
+                      "readinessProbePort": { "@path": "/proposal/port" }
+                    }
+                  }
+                }
+              },
+              { "id": "review_label", "component": "Text", "text": "Review change" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "4–5. Rollout progress after the app-owned confirmation",
+      "waitFor": "review_patch",
+      "note": "Dashboard shows its own patch review computed from the real diff and applies it. In replay mode the app simulates success and then the player continues.",
+      "delayMs": 500,
+      "messages": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/rollout",
+            "value": { "updated": 0, "ready": 0, "desired": 3, "message": "Rolling out the corrected readiness probe…" }
+          }
+        },
+        {
+          "version": "1.0",
+          "updateComponents": {
+            "surfaceId": "checkout-diagnosis",
+            "components": [
+              { "id": "root", "component": "Column", "align": "stretch", "children": ["title", "summary_card", "evidence_card", "rollout_card"] },
+              { "id": "rollout_card", "component": "Card", "child": "rollout_column" },
+              { "id": "rollout_column", "component": "Column", "align": "stretch", "children": ["rollout_heading", "rollout_message", "rollout_counts"] },
+              { "id": "rollout_heading", "component": "Text", "text": "### Rollout" },
+              { "id": "rollout_message", "component": "Text", "text": { "@path": "/rollout/message" } },
+              {
+                "id": "rollout_counts",
+                "component": "Text",
+                "variant": "caption",
+                "text": { "@call": "formatString", "args": { "value": "Updated ${/rollout/updated}/${/rollout/desired} · Ready ${/rollout/ready}/${/rollout/desired}" } }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "label": "5a. Rollout in progress",
+      "delayMs": 1500,
+      "messages": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/rollout",
+            "value": { "updated": 2, "ready": 1, "desired": 3, "message": "New pods are passing their readiness checks…" }
+          }
+        }
+      ]
+    },
+    {
+      "label": "5b. Rollout complete",
+      "delayMs": 1500,
+      "messages": [
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/rollout",
+            "value": { "updated": 3, "ready": 3, "desired": 3, "message": "checkout is ready. All 3 pods pass their readiness checks." }
+          }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/workload/ready",
+            "value": 3
+          }
+        }
+      ]
+    }
+  ]
+}
