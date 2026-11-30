@@ -14,6 +14,9 @@ export const WORKLOAD_TYPES: Record<string, string> = {
   DaemonSet:   'apps.daemonset',
 };
 
+/** Kinds the change gate can read and patch: workloads plus Services. */
+export const RESOURCE_TYPES: Record<string, string> = { ...WORKLOAD_TYPES, Service: 'service' };
+
 const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const SELECTOR = /^[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*(\s*,\s*[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*)*$/;
 const MAX_PODS = 20;
@@ -180,6 +183,45 @@ export function redactLogs(text: string) {
   };
 }
 
+const MAX_SERVICES = 30;
+const MAX_ENDPOINTS = 50;
+
+export function trimService(raw: Json) {
+  return {
+    name:      raw.metadata?.name,
+    type:      raw.spec?.type,
+    clusterIP: raw.spec?.clusterIP,
+    selector:  raw.spec?.selector,
+    ports:     (raw.spec?.ports ?? []).map((p: Json) => ({
+      name: p.name, port: p.port, targetPort: p.targetPort, protocol: p.protocol
+    })),
+  };
+}
+
+/** Flattens a Service's EndpointSlices into the addresses and ports traffic is sent to. */
+export function trimEndpointSlices(slices: Json[], service: string) {
+  const own = slices.filter((slice) => slice.metadata?.labels?.['kubernetes.io/service-name'] === service);
+  const ports = own.flatMap((slice) => (slice.ports ?? []).map((p: Json) => ({
+    name: p.name, port: p.port, protocol: p.protocol
+  })));
+  const endpoints = own.flatMap((slice) => (slice.endpoints ?? []).map((e: Json) => ({
+    pod:         e.targetRef?.kind === 'Pod' ? e.targetRef.name : undefined,
+    addresses:   e.addresses,
+    ready:       e.conditions?.ready ?? false,
+    serving:     e.conditions?.serving,
+    terminating: e.conditions?.terminating,
+  })));
+
+  return {
+    service,
+    slices:    own.length,
+    ports:     ports.filter((p, i) => ports.findIndex((q) => q.name === p.name && q.port === p.port) === i),
+    endpoints: endpoints.slice(0, MAX_ENDPOINTS),
+    ready:     endpoints.filter((e) => e.ready).length,
+    total:     endpoints.length,
+  };
+}
+
 export type ToolResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 /** What the tools need from Dashboard: a GET with the user's session. */
@@ -200,6 +242,18 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
     }
 
     return get(type, `${ namespace }/${ name }`);
+  }
+
+  /** Workloads and Services, for the change gate. */
+  async function getResourceRaw(kind: string, name: string) {
+    if (kind !== 'Service') {
+      return getWorkloadRaw(kind, name);
+    }
+    if (!NAME.test(name)) {
+      throw new Error('name is not a valid Kubernetes name');
+    }
+
+    return get(RESOURCE_TYPES.Service, `${ namespace }/${ name }`);
   }
 
   const tools: Record<string, (input: Json) => Promise<unknown>> = {
@@ -230,6 +284,24 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
     },
     async list_events(input) {
       return trimEvents((await get('event', namespace)).data ?? [], String(input.objectNamePrefix ?? ''));
+    },
+    async list_services() {
+      const services: Json[] = (await get(RESOURCE_TYPES.Service, namespace)).data ?? [];
+
+      return services.slice(0, MAX_SERVICES).map(trimService);
+    },
+    async get_service(input) {
+      return trimService(await getResourceRaw('Service', String(input.name ?? '')));
+    },
+    async list_endpoints(input) {
+      const service = String(input.service ?? '');
+
+      if (!NAME.test(service)) {
+        throw new Error('service is not a valid Kubernetes name');
+      }
+
+      // Matched by label here: Steve ignores labelSelector (gap P9).
+      return trimEndpointSlices((await get('discovery.k8s.io.endpointslice', namespace)).data ?? [], service);
     },
     async get_pod_logs(input) {
       const pod = String(input.pod ?? '');
@@ -273,6 +345,6 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
   }
 
   return {
-    run, getWorkloadRaw, names: Object.keys(tools)
+    run, getWorkloadRaw, getResourceRaw, names: Object.keys(tools)
   };
 }

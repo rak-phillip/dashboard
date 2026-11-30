@@ -185,7 +185,7 @@ async function openReview(action: ActionPayload) {
   validationError.value = undefined;
 
   try {
-    review.value = planWorkloadChange(context, await tools.value.getWorkloadRaw(kind, name));
+    review.value = planWorkloadChange(context, await tools.value.getResourceRaw(kind, name));
   } catch (e) {
     review.value = { ok: false, reason: 'wrongTarget' };
   }
@@ -265,7 +265,10 @@ async function confirmPatch() {
     details: [JSON.stringify(result.operations, null, 2)],
   });
 
-  await rollout.start(plan.target, result.generation ?? 0);
+  // A Service change takes effect without a rollout; workloads are tracked until ready.
+  if (plan.target.kind !== 'Service') {
+    await rollout.start(plan.target, result.generation ?? 0);
+  }
 }
 
 function closeReview() {

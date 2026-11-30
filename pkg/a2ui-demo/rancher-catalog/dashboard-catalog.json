@@ -9,7 +9,7 @@
       "properties": {
         "kind": {
           "$ref": "common_types.json#/$defs/DynamicString",
-          "description": "Resource kind, such as Deployment, StatefulSet, DaemonSet or Pod."
+          "description": "Resource kind, such as Deployment, StatefulSet, DaemonSet, Pod or Service. For a Service, ready and desired are its ready and total endpoints."
         },
         "namespace": {
           "$ref": "common_types.json#/$defs/DynamicString",

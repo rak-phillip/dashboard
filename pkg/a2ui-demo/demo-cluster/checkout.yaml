@@ -9,7 +9,7 @@
 #     -p '[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":8080}]'
 # Reset to the broken state after a fix (re-applying alone only starts a
 # rolling update that stalls while the healthy old pods keep serving):
-#   kubectl -n a2ui-demo delete deployment checkout && kubectl apply -f checkout.yaml
+#   kubectl -n a2ui-demo delete deployment/checkout service/checkout && kubectl apply -f checkout.yaml
 # Tear down:
 #   kubectl delete namespace a2ui-demo
 apiVersion: v1
@@ -52,6 +52,28 @@ spec:
               memory: 16Mi
             limits:
               memory: 64Mi
+---
+# Cross-resource scenario: the Service sends traffic to port 80, but
+# nginx-unprivileged listens on 8080. Even once the readiness probe is fixed and
+# the endpoints become ready, traffic to the Service is refused.
+# Fix by hand:
+#   kubectl -n a2ui-demo patch service/checkout --type=json \
+#     -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":8080}]'
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: a2ui-demo
+  labels:
+    app: checkout
+spec:
+  selector:
+    app: checkout
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
 ---
 # Second diagnostic branch (stretch): an image that cannot be pulled.
 apiVersion: apps/v1

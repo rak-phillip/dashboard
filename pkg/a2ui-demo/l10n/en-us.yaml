@@ -36,6 +36,7 @@ a2uiDemo:
       image: '{kind} {namespace}/{name}, container {container}: image {from} → {to}'
       readinessProbePort: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
       replicas: '{kind} {namespace}/{name}: replicas {from} → {to}'
+      targetPort: 'Service {namespace}/{name}, port {port}: target port {from} → {to}'
     conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
     forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
     failed: 'Could not apply the patch ({detail}).'
@@ -51,6 +52,8 @@ a2uiDemo:
       invalidImage: Enter a valid container image reference, for example registry/name:tag.
       invalidReplicas: Enter a whole number of replicas from 0 to 50.
       notScalable: A DaemonSet runs one pod per node, so its replica count cannot be changed.
+      unsupportedChange: That change does not apply to this kind of resource. Services can only have their target port changed here; workloads can have their image, readiness probe port or replicas changed.
+      unknownPort: The Service has no port with the name or number the agent gave.
   log:
     step: '{label} ({count} messages)'
     review: 'Review requested for port {port}: {outcome}'

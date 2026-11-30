@@ -1,5 +1,5 @@
 import type { JsonPatchOperation } from '../replay/readiness-patch';
-import { reviewCopy, WORKLOAD_TYPES } from './cluster-tools';
+import { RESOURCE_TYPES, reviewCopy } from './cluster-tools';
 
 type Json = Record<string, any>;
 
@@ -8,18 +8,21 @@ type Json = Record<string, any>;
  * and a value; Dashboard builds the RFC 6902 operations from the live object,
  * so no path or value the model writes reaches the patch unvalidated.
  */
-export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas'] as const;
+export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas', 'targetPort'] as const;
 export type ChangeKind = typeof CHANGE_KINDS[number];
 
 export type ChangeRejection =
   | 'notObject' | 'wrongKind' | 'wrongTarget' | 'unknownChange' | 'unknownContainer'
-  | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged';
+  | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged'
+  | 'unsupportedChange' | 'unknownPort';
 
 export interface ChangeTarget {
   kind: string;
   namespace: string;
   name: string;
   container?: string;
+  /** Service port name or number, for targetPort. */
+  port?: string;
 }
 
 export type ChangePlan =
@@ -41,6 +44,8 @@ export type ChangePlan =
   | { ok: false; reason: ChangeRejection };
 
 const MAX_REPLICAS = 50;
+// A Kubernetes named port (IANA_SVC_NAME): lowercase, digits and hyphens, with a letter.
+const PORT_NAME = /^(?=.*[a-z])[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/;
 // registry[:port]/path[:tag][@sha256:digest], lowercase path as Kubernetes requires.
 const IMAGE = /^(?:[a-zA-Z0-9.-]+(?::\d+)?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[\w][\w.-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
 
@@ -51,7 +56,7 @@ function integer(value: unknown): number | undefined {
 }
 
 /** Accepts the generic context and the original `review_patch` readiness context. */
-function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown } {
+function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown; port?: unknown } {
   if (context.change === undefined && context.readinessProbePort !== undefined) {
     return {
       change: 'readinessProbePort', container: context.container, value: context.readinessProbePort
@@ -59,19 +64,52 @@ function normalize(context: Json): { change?: unknown; container?: unknown; valu
   }
 
   return {
-    change: context.change, container: context.container, value: context.value
+    change: context.change, container: context.container, value: context.value, port: context.port
   };
 }
 
+/** Plans a Service targetPort change; the port is chosen by Service port name or number. */
+function serviceTargetPort(live: Json, port: unknown, value: unknown): { path: string; from: unknown; to: string | number; portLabel: string } | { reason: ChangeRejection } {
+  const ports: Json[] = live.spec?.ports ?? [];
+  const wanted = port === undefined || port === '' ? undefined : String(port);
+  const index = wanted === undefined ? (ports.length === 1 ? 0 : -1) : ports.findIndex((p) => p.name === wanted || String(p.port) === wanted);
+
+  if (index < 0) {
+    return { reason: 'unknownPort' };
+  }
+
+  const number = integer(value);
+  const name = String(value ?? '').trim();
+  let to: string | number;
+
+  if (number !== undefined) {
+    if (number < 1 || number > 65535) {
+      return { reason: 'invalidPort' };
+    }
+    to = number;
+  } else if (PORT_NAME.test(name)) {
+    to = name;
+  } else {
+    return { reason: 'invalidPort' };
+  }
+
+  return {
+    path: `/spec/ports/${ index }/targetPort`, from: ports[index].targetPort ?? ports[index].port, to, portLabel: String(ports[index].name ?? ports[index].port)
+  };
+}
+
+/** Plans one allow-listed change to a workload or Service from its live object. */
 export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
   if (!context || typeof context !== 'object') {
     return { ok: false, reason: 'notObject' };
   }
 
   const ctx = context as Json;
-  const { change, container, value } = normalize(ctx);
+  const {
+    change, container, value, port
+  } = normalize(ctx);
 
-  if (!WORKLOAD_TYPES[live.kind] || ctx.kind !== live.kind) {
+  if (!RESOURCE_TYPES[live.kind] || ctx.kind !== live.kind) {
     return { ok: false, reason: 'wrongKind' };
   }
   if (ctx.namespace !== live.metadata?.namespace || ctx.name !== live.metadata?.name) {
@@ -88,7 +126,20 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
   let from: unknown;
   let to: string | number;
 
-  if (change === 'replicas') {
+  // Services take only targetPort; workloads take everything else.
+  if ((live.kind === 'Service') !== (change === 'targetPort')) {
+    return { ok: false, reason: 'unsupportedChange' };
+  }
+
+  if (change === 'targetPort') {
+    const planned = serviceTargetPort(live, port, value);
+
+    if ('reason' in planned) {
+      return { ok: false, reason: planned.reason };
+    }
+    ({ path, from, to } = planned);
+    target.port = planned.portLabel;
+  } else if (change === 'replicas') {
     if (live.kind === 'DaemonSet') {
       return { ok: false, reason: 'notScalable' };
     }

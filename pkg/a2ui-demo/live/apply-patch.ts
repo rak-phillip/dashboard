@@ -1,6 +1,6 @@
 import { onScopeDispose, readonly, ref } from 'vue';
 import type { JsonPatchOperation, ReadinessPatchPlan } from '../replay/readiness-patch';
-import { WORKLOAD_TYPES } from './cluster-tools';
+import { RESOURCE_TYPES, WORKLOAD_TYPES } from './cluster-tools';
 import type { ChangePlan } from './change-plan';
 
 type Json = Record<string, any>;
@@ -130,7 +130,7 @@ function failureKind(status?: number): 'conflict' | 'forbidden' | 'invalid' | 'e
 }
 
 function changeRequest(plan: ValidChangePlan) {
-  const type = WORKLOAD_TYPES[plan.target.kind];
+  const type = RESOURCE_TYPES[plan.target.kind];
 
   return {
     type,

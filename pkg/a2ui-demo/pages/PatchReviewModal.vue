@@ -45,7 +45,7 @@ const summary = computed(() => {
   }
 
   const args = {
-    kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name, container: plan.target.container, from: plan.from, to: plan.to
+    kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name, container: plan.target.container, port: 'port' in plan.target ? plan.target.port : undefined, from: plan.from, to: plan.to
   };
 
   return 'change' in plan ? t(`a2uiDemo.review.change.${ plan.change }`, args, true) : t('a2uiDemo.review.summary', args, true);

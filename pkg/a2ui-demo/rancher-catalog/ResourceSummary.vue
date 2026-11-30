@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { BadgeState } from '@components/BadgeState';
 import { useI18n } from '@shell/composables/useI18n';
-import { WORKLOAD_TYPES, POD } from '@shell/config/types';
+import { WORKLOAD_TYPES, POD, SERVICE } from '@shell/config/types';
 import { useLiveResourceStatus } from './live-resource';
 
 const props = defineProps<{
@@ -25,6 +25,7 @@ const RESOURCE_TYPES: Record<string, string> = {
   StatefulSet: WORKLOAD_TYPES.STATEFUL_SET,
   DaemonSet:   WORKLOAD_TYPES.DAEMON_SET,
   Pod:         POD,
+  Service:     SERVICE,
 };
 
 const detailRoute = computed(() => {
