@@ -40,7 +40,7 @@ const player = useFixturePlayer(fixture, {
 const status = computed(() => {
   switch (player.state.value) {
   case 'waiting':
-    return t('a2uiDemo.page.waiting', { action: player.waitingFor.value });
+    return t('a2uiDemo.page.waiting', { action: player.waitingFor.value }, true);
   case 'done':
     return t('a2uiDemo.page.done');
   case 'failed':
