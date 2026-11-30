@@ -121,6 +121,9 @@ a2uiDemo:
     rolloutTitle: Live rollout
     rolloutSuccessBanner: 'Fix applied: Deployment {name} in {namespace} is now {ready}/{desired} ready.'
     preFixSnapshot: Diagnosis before fix (snapshot)
+    preCreateSnapshot: Form before creating (snapshot)
+    createSuccessBanner: 'Created: Deployment {name} in {namespace} is {ready}/{desired} ready.'
+    openInDashboard: 'Open:'
     rolloutStarting: Waiting for the rollout to start…
     rolloutProgress: 'Rolling out {name}: {ready}/{desired} ready ({updated} updated)'
     rolloutComplete: 'Rollout complete: {name} is {ready}/{desired} ready'

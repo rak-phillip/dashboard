@@ -12,7 +12,9 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import {
   dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog, resourceRefKey, type LiveResourceStatus
 } from '../rancher-catalog';
-import { createClusterTools, reviewCopy, type ClusterGet, type ClusterLogs } from '../live/cluster-tools';
+import {
+  createClusterTools, RESOURCE_TYPES, reviewCopy, type ClusterGet, type ClusterLogs
+} from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
 import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { planCreate, type CreatePlan } from '../live/create-plan';
@@ -41,6 +43,8 @@ const applying = ref(false);
 const applyError = ref<string>();
 const appliedTargets = ref<string[]>([]);
 const creation = shallowRef<CreatePlan>();
+// The last confirmed write, so the rollout panel can word it and link to what it touched.
+const lastWrite = ref<{ type: 'change' | 'create'; resources: { kind: string; namespace: string; name: string }[] }>();
 const createOpen = ref(false);
 const createValidation = ref<'pending' | 'valid' | 'invalid'>();
 const createValidationError = ref<string>();
@@ -284,6 +288,8 @@ async function confirmPatch() {
     details: [JSON.stringify(result.operations, null, 2)],
   });
 
+  lastWrite.value = { type: 'change', resources: [{ ...plan.target }] };
+
   // A Service change takes effect without a rollout; workloads are tracked until ready.
   if (plan.target.kind !== 'Service') {
     await rollout.start(plan.target, result.generation ?? 0);
@@ -370,6 +376,12 @@ async function confirmCreate() {
     kind:    'review',
     summary: t('a2uiDemo.create.created', { resources: plan.resources.map((r) => `${ r.kind }/${ r.metadata.name }`).join(', ') }, true),
   });
+  lastWrite.value = {
+    type:      'create',
+    resources: plan.resources.map((r) => ({
+      kind: r.kind, namespace: r.metadata.namespace, name: r.metadata.name
+    })),
+  };
   await rollout.start(target, result.results[0]?.metadata?.generation ?? 1);
 }
 
@@ -463,6 +475,23 @@ const starterPrompts = computed(() => [
   t('a2uiDemo.live.prompts.checkout', {}, true),
   t('a2uiDemo.live.prompts.inventory', {}, true),
 ]);
+
+// Detail-page links for what the last write touched, through Dashboard's own route.
+const writtenLinks = computed(() => (lastWrite.value?.resources ?? []).flatMap((r) => {
+  const resource = RESOURCE_TYPES[r.kind];
+
+  return resource ? [{
+    key:   `${ r.kind }/${ r.namespace }/${ r.name }`,
+    label: `${ r.kind } ${ r.name }`,
+    to:    {
+      name:   'c-cluster-product-resource-namespace-id',
+      params: {
+        cluster: store.getters['clusterId'], product: 'explorer', resource, namespace: r.namespace, id: r.name
+      },
+    },
+  }] : [];
+}));
+const isCreate = computed(() => lastWrite.value?.type === 'create');
 
 const rolloutPercent = computed(() => {
   const s = rollout.status.value;
@@ -632,7 +661,7 @@ async function ask(override?: string) {
             v-if="rollout.state.value === 'ready' && rollout.status.value"
             class="rollout-banner"
             color="success"
-            :label="t('a2uiDemo.live.rolloutSuccessBanner', {
+            :label="t(isCreate ? 'a2uiDemo.live.createSuccessBanner' : 'a2uiDemo.live.rolloutSuccessBanner', {
               name: rollout.status.value.name, namespace: rollout.status.value.namespace, ready: rollout.status.value.ready, desired: rollout.status.value.desired
             }, true)"
           />
@@ -665,13 +694,27 @@ async function ask(override?: string) {
           <p class="rollout-detail">
             {{ status }}
           </p>
+          <p
+            v-if="writtenLinks.length"
+            class="rollout-links"
+            data-testid="a2ui-live-written-links"
+          >
+            <span>{{ t('a2uiDemo.live.openInDashboard') }}</span>
+            <router-link
+              v-for="link in writtenLinks"
+              :key="link.key"
+              :to="link.to"
+            >
+              {{ link.label }}
+            </router-link>
+          </p>
         </RcSection>
         <div :class="{ 'diagnosis-snapshot': hasAppliedPatch && rollout.state.value !== 'idle' }">
           <p
             v-if="hasAppliedPatch && rollout.state.value !== 'idle'"
             class="snapshot-label"
           >
-            {{ t('a2uiDemo.live.preFixSnapshot') }}
+            {{ t(isCreate ? 'a2uiDemo.live.preCreateSnapshot' : 'a2uiDemo.live.preFixSnapshot') }}
           </p>
           <A2uiSurface
             v-for="surface in session.surfaces.value"
@@ -869,6 +912,13 @@ async function ask(override?: string) {
 }
 
 .rollout-detail {
+  margin: 8px 0 0;
+}
+
+.rollout-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin: 8px 0 0;
 }
 </style>
