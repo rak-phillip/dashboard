@@ -3,6 +3,8 @@ import { nextTick, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { LogEntry } from './types';
+import { parseSimpleMarkdown } from '../a2ui-vue/basic/markdown';
+import MarkdownBlocks from '../a2ui-vue/basic/MarkdownBlocks.vue';
 
 const props = defineProps<{
   entries: LogEntry[];
@@ -38,6 +40,13 @@ watch(() => props.entries.length, async() => {
             :key="detailIndex"
           >{{ detail }}</pre>
         </details>
+        <div
+          v-else-if="entry.kind === 'model'"
+          class="model-note"
+        >
+          <span class="kind">{{ entry.kind }}</span>
+          <MarkdownBlocks :blocks="parseSimpleMarkdown(entry.summary)" />
+        </div>
         <template v-else>
           <span class="kind">{{ entry.kind }}</span> {{ entry.summary }}
         </template>
@@ -59,6 +68,13 @@ ol {
 li {
   margin-bottom: 6px;
   overflow-wrap: anywhere;
+}
+
+// The model's notes are Markdown; render them like agent Text, never as HTML.
+.model-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 summary {

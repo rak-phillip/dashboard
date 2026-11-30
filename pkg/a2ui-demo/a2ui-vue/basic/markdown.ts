@@ -5,10 +5,14 @@ export interface InlineSegment {
 }
 
 export interface TextBlock {
-  /** `p`, or `h2`–`h6`. Level 1 is reserved for the host page. */
+  /** `p`, `ul`, or `h2`–`h6`. Level 1 is reserved for the host page. */
   tag: string;
   segments: InlineSegment[];
+  /** List items, for `ul` only. */
+  items?: InlineSegment[][];
 }
+
+const LIST_ITEM = /^\s*[-*]\s+(.*)$/;
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`)/;
 
@@ -38,6 +42,45 @@ export function parseSimpleMarkdown(source: string): TextBlock[] {
       return { tag: `h${ Math.max(2, heading[1].length) }`, segments: inline(heading[2]) };
     }
 
-    return { tag: 'p', segments: inline(paragraph.replace(/\n/g, ' ')) };
-  });
+    // Consecutive "- " or "* " lines form a list; other lines join into paragraphs.
+    const blocks: TextBlock[] = [];
+
+    for (const line of paragraph.split('\n')) {
+      const item = LIST_ITEM.exec(line);
+      const last = blocks[blocks.length - 1];
+
+      if (item) {
+        if (last?.tag === 'ul') {
+          last.items?.push(inline(item[1]));
+        } else {
+          blocks.push({
+            tag: 'ul', segments: [], items: [inline(item[1])]
+          });
+        }
+      } else if (last?.tag === 'p') {
+        last.segments.push({ text: ' ' }, ...inline(line.trim()));
+      } else {
+        blocks.push({ tag: 'p', segments: inline(line.trim()) });
+      }
+    }
+
+    return blocks;
+  })
+    .flat()
+    .map((block) => (block.tag === 'p' ? { ...block, segments: mergeText(block.segments) } : block));
+}
+
+/** Joins adjacent plain-text segments, so soft line breaks read as one run of text. */
+function mergeText(segments: InlineSegment[]): InlineSegment[] {
+  return segments.reduce<InlineSegment[]>((out, segment) => {
+    const last = out[out.length - 1];
+
+    if (last && !last.strong && !last.code && !segment.strong && !segment.code) {
+      out[out.length - 1] = { text: last.text + segment.text };
+    } else {
+      out.push(segment);
+    }
+
+    return out;
+  }, []);
 }

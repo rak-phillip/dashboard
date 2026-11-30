@@ -37,3 +37,31 @@ describe('parseSimpleMarkdown', () => {
     expect(parseSimpleMarkdown('**open')).toStrictEqual([{ tag: 'p', segments: [{ text: '**open' }] }]);
   });
 });
+
+describe('parseSimpleMarkdown lists', () => {
+  it('turns "- " lines into a list after a paragraph', () => {
+    expect(parseSimpleMarkdown('Checkout is broken.\n- **Pods:** none ready\n- **Fix:** port `8080`')).toStrictEqual([
+      { tag: 'p', segments: [{ text: 'Checkout is broken.' }] },
+      {
+        tag:      'ul',
+        segments: [],
+        items:    [
+          [{ text: 'Pods:', strong: true }, { text: ' none ready' }],
+          [{ text: 'Fix:', strong: true }, { text: ' port ' }, { text: '8080', code: true }],
+        ],
+      },
+    ]);
+  });
+
+  it('accepts "* " items and continues with a paragraph after the list', () => {
+    expect(parseSimpleMarkdown('* one\n* two\nafter').map((b) => b.tag)).toStrictEqual(['ul', 'p']);
+  });
+
+  it('still joins soft line breaks into one paragraph', () => {
+    expect(parseSimpleMarkdown('one\ntwo')).toStrictEqual([{ tag: 'p', segments: [{ text: 'one two' }] }]);
+  });
+
+  it('keeps HTML in list items as text', () => {
+    expect(parseSimpleMarkdown('- <script>x</script>')[0].items).toStrictEqual([[{ text: '<script>x</script>' }]]);
+  });
+});
