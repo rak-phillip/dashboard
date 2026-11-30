@@ -1,0 +1,24 @@
+{
+  "name": "a2ui-demo",
+  "description": "Hack Week demo: agent-generated UI rendered with Rancher components through an A2UI Vue adapter",
+  "version": "0.1.0",
+  "private": true,
+  "rancher": {
+    "annotations": {
+      "catalog.cattle.io/display-name": "A2UI Demo"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@vue/cli-plugin-babel": "~5.0.0",
+    "@vue/cli-service": "~5.0.0",
+    "@vue/cli-plugin-typescript": "~5.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead"
+  ]
+}

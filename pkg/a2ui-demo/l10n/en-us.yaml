@@ -1,0 +1,11 @@
+a2uiDemo:
+  nav:
+    label: A2UI Demo
+  page:
+    title: Generative UI troubleshooting
+    replayBadge: Replayed fixture
+    play: Play
+    reset: Reset
+    waiting: 'Waiting for "{action}"'
+    done: Replay complete
+    log: Event log
