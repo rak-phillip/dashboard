@@ -15,10 +15,13 @@ import {
 import { createClusterTools, reviewCopy, type ClusterGet, type ClusterLogs } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
 import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
+import { planCreate, type CreatePlan } from '../live/create-plan';
+import { applyCreate, dryRunCreate, type ClusterPost } from '../live/apply-create';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import EventLog from './EventLog.vue';
 import PatchReviewModal from './PatchReviewModal.vue';
+import CreateReviewModal from './CreateReviewModal.vue';
 import type { LogEntry } from './types';
 
 const RELAY_URL = '/a2ui-relay/diagnose/step';
@@ -37,6 +40,12 @@ const reviewOpen = ref(false);
 const applying = ref(false);
 const applyError = ref<string>();
 const appliedTargets = ref<string[]>([]);
+const creation = shallowRef<CreatePlan>();
+const createOpen = ref(false);
+const createValidation = ref<'pending' | 'valid' | 'invalid'>();
+const createValidationError = ref<string>();
+const creating = ref(false);
+const createError = ref<string>();
 const activeAction = ref<string>();
 const liveStatuses = ref<Record<string, LiveResourceStatus>>({});
 const livePodNamespaces = ref<string[]>([]);
@@ -78,6 +87,16 @@ const patch: ClusterPatch = (type, path, operations) => {
     method:  'patch',
     headers: { 'content-type': 'application/json-patch+json' },
     data:    operations,
+  });
+};
+// App-owned POST using the user's Dashboard session; never exposed to the model.
+const post: ClusterPost = (type, manifest, { dryRun }) => {
+  const base = String(store.getters['cluster/urlFor'](type)).split('?')[0];
+
+  return store.dispatch('cluster/request', {
+    url:    dryRun ? `${ base }?dryRun=All` : base,
+    method: 'post',
+    data:   manifest,
   });
 };
 // Container log tail as text through the Kubernetes API proxy, with the user's session.
@@ -271,6 +290,96 @@ async function confirmPatch() {
   }
 }
 
+/** Builds manifests from the agent's form values in this namespace, then has Kubernetes dry-run them. */
+async function openCreate(action: ActionPayload) {
+  const context = (action.context ?? {}) as Record<string, unknown>;
+  const plan = planCreate(context, namespace.value);
+
+  createError.value = undefined;
+  createValidation.value = undefined;
+  createValidationError.value = undefined;
+  creation.value = plan;
+  createOpen.value = true;
+  log.value.push({
+    kind:    'review',
+    summary: plan.ok ? t('a2uiDemo.create.planned', { name: plan.spec.name, count: plan.resources.length }, true) : t(`a2uiDemo.create.rejected.${ plan.reason }`, {}, true),
+    details: [JSON.stringify(context, null, 2)],
+  });
+
+  if (!plan.ok) {
+    return;
+  }
+  if (isTargetApplied('Deployment', plan.spec.namespace, plan.spec.name)) {
+    createValidation.value = 'invalid';
+    createValidationError.value = t('a2uiDemo.log.duplicate', {}, true);
+
+    return;
+  }
+
+  createValidation.value = 'pending';
+  const result = await dryRunCreate(post, plan);
+
+  if (creation.value !== plan) {
+    return;
+  }
+  if (result.ok) {
+    creation.value = { ...plan, dryRun: result.results };
+    createValidation.value = 'valid';
+  } else {
+    createValidation.value = 'invalid';
+    createValidationError.value = `${ result.resource }: ${ result.message }`;
+  }
+  log.value.push({
+    kind:    result.ok ? 'review' : 'error',
+    summary: result.ok ? t('a2uiDemo.create.dryRunValid', {}, true) : t('a2uiDemo.create.dryRunFailed', { detail: createValidationError.value }, true),
+  });
+}
+
+async function confirmCreate() {
+  const plan = creation.value;
+
+  if (!plan?.ok || creating.value || createValidation.value !== 'valid') {
+    return;
+  }
+
+  creating.value = true;
+  createError.value = undefined;
+  const result = await applyCreate(post, plan);
+
+  creating.value = false;
+
+  if (!result.ok) {
+    createError.value = t(`a2uiDemo.create.failed.${ result.kind }`, {
+      resource: result.resource, detail: result.message, created: result.created.join(', ') || '—'
+    }, true);
+    log.value.push({
+      kind: 'error', summary: createError.value, details: [result.message]
+    });
+
+    return;
+  }
+
+  const target = {
+    kind: 'Deployment', namespace: plan.spec.namespace, name: plan.spec.name
+  };
+
+  appliedTargets.value = [...appliedTargets.value, targetKey(target.kind, target.namespace, target.name)];
+  createOpen.value = false;
+  lastRolloutKey = '';
+  log.value.push({
+    kind:    'review',
+    summary: t('a2uiDemo.create.created', { resources: plan.resources.map((r) => `${ r.kind }/${ r.metadata.name }`).join(', ') }, true),
+  });
+  await rollout.start(target, result.results[0]?.metadata?.generation ?? 1);
+}
+
+function closeCreate() {
+  if (createOpen.value && !creating.value) {
+    createOpen.value = false;
+    log.value.push({ kind: 'review', summary: t('a2uiDemo.log.cancelled', {}, true) });
+  }
+}
+
 function closeReview() {
   if (reviewOpen.value && !applying.value) {
     reviewOpen.value = false;
@@ -283,6 +392,8 @@ const session = useA2uiSession({
   onAction(action) {
     if (action.name === 'review_change' || action.name === 'review_patch') {
       openReview(action);
+    } else if (action.name === 'review_create') {
+      openCreate(action);
     } else {
       const ctx = (action.context ?? {}) as Record<string, unknown>;
       const targetName = typeof ctx.name === 'string' && ctx.name ? ctx.name : undefined;
@@ -583,6 +694,16 @@ async function ask(override?: string) {
       live
       @confirm="confirmPatch"
       @close="closeReview"
+    />
+    <CreateReviewModal
+      :show="createOpen"
+      :plan="creation"
+      :applying="creating"
+      :apply-error="createError"
+      :validation="createValidation"
+      :validation-error="createValidationError"
+      @confirm="confirmCreate"
+      @close="closeCreate"
     />
   </div>
 </template>

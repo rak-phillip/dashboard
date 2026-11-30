@@ -54,6 +54,30 @@ a2uiDemo:
       notScalable: A DaemonSet runs one pod per node, so its replica count cannot be changed.
       unsupportedChange: That change does not apply to this kind of resource. Services can only have their target port changed here; workloads can have their image, readiness probe port or replicas changed.
       unknownPort: The Service has no port with the name or number the agent gave.
+  create:
+    title: Review new resources
+    notice: The agent only filled in a form. Dashboard built these resources from a fixed template in this namespace; nothing is created until you confirm.
+    summary: 'Create Deployment {namespace}/{name}: image {image}, {replicas} replica(s), container port {port}.'
+    summaryExposed: 'Create Deployment {namespace}/{name} (image {image}, {replicas} replica(s), container port {port}) and a ClusterIP Service on port 80 that sends traffic to it.'
+    dryRunPending: Kubernetes is validating these resources (server-side dry run)…
+    dryRunValid: Kubernetes accepted these resources in a server-side dry run. The preview shows what it would store.
+    dryRunFailed: 'Kubernetes rejected these resources in a server-side dry run: {detail}'
+    apply: Create
+    creating: Creating…
+    planned: 'Planned {count} resource(s) for {name}'
+    created: 'Created {resources}'
+    rejected:
+      notObject: The agent's button sent no form values.
+      invalidName: The name must be a lowercase DNS label (letters, digits and hyphens, starting with a letter, at most 63 characters).
+      invalidImage: The image is not a valid container image reference.
+      invalidReplicas: Replicas must be a whole number from 1 to 10.
+      invalidPort: The container port must be a whole number from 1 to 65535.
+      portRequired: A container port is needed to expose the Deployment with a Service.
+    failed:
+      exists: '{resource} already exists. Created before the failure: {created}.'
+      forbidden: 'You are not allowed to create {resource}. Created before the failure: {created}. {detail}'
+      invalid: 'Kubernetes rejected {resource}: {detail} Created before the failure: {created}.'
+      error: 'Creating {resource} failed: {detail} Created before the failure: {created}.'
   log:
     step: '{label} ({count} messages)'
     review: 'Review requested for port {port}: {outcome}'

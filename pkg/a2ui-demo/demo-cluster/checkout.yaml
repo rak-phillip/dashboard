@@ -10,6 +10,8 @@
 # Reset to the broken state after a fix (re-applying alone only starts a
 # rolling update that stalls while the healthy old pods keep serving):
 #   kubectl -n a2ui-demo delete deployment/checkout service/checkout && kubectl apply -f checkout.yaml
+# Remove what the creation scenario made (every resource carries this label):
+#   kubectl -n a2ui-demo delete deploy,svc -l a2ui.rancher.io/created-by=a2ui-demo
 # Tear down:
 #   kubectl delete namespace a2ui-demo
 apiVersion: v1
