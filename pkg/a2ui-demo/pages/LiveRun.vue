@@ -716,12 +716,21 @@ async function ask(override?: string) {
           >
             {{ t(isCreate ? 'a2uiDemo.live.preCreateSnapshot' : 'a2uiDemo.live.preFixSnapshot') }}
           </p>
-          <A2uiSurface
-            v-for="surface in session.surfaces.value"
-            :key="surface.id"
-            :surface="surface"
-            :catalogs="session.catalogs"
-          />
+          <!-- The page background, so agent Sections and Cards alternate from it (RcSection's own rule). -->
+          <RcSection
+            class="surface-root"
+            type="primary"
+            mode="no-header"
+            background="primary"
+            :expandable="false"
+          >
+            <A2uiSurface
+              v-for="surface in session.surfaces.value"
+              :key="surface.id"
+              :surface="surface"
+              :catalogs="session.catalogs"
+            />
+          </RcSection>
         </div>
       </div>
       <EventLog :entries="log" />

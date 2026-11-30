@@ -4,6 +4,7 @@ import {
 } from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
+import { RcSection } from '@components/RcSection';
 import type { RcButtonType } from '@components/RcButton/types';
 import { Banner } from '@components/Banner';
 import { useI18n } from '@shell/composables/useI18n';
@@ -196,12 +197,21 @@ function closeReview() {
         role="region"
         :aria-label="t('a2uiDemo.page.surfacesLabel', {}, true)"
       >
-        <A2uiSurface
-          v-for="surface in session.surfaces.value"
-          :key="surface.id"
-          :surface="surface"
-          :catalogs="session.catalogs"
-        />
+        <!-- The page background, so agent Sections and Cards alternate from it (RcSection's own rule). -->
+        <RcSection
+          class="surface-root"
+          type="primary"
+          mode="no-header"
+          background="primary"
+          :expandable="false"
+        >
+          <A2uiSurface
+            v-for="surface in session.surfaces.value"
+            :key="surface.id"
+            :surface="surface"
+            :catalogs="session.catalogs"
+          />
+        </RcSection>
       </div>
       <EventLog :entries="log" />
     </div>

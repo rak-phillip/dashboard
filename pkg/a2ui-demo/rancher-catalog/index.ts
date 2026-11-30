@@ -7,6 +7,7 @@ import ChoicePicker from './ChoicePicker.vue';
 import CodeBlock from './CodeBlock.vue';
 import Divider from './Divider.vue';
 import ResourceSummary from './ResourceSummary.vue';
+import Section from './Section.vue';
 import TextField from './TextField.vue';
 import Tabs from './Tabs.vue';
 import dashboardCatalogDocument from './dashboard-catalog.json';
@@ -35,7 +36,9 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
-export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, { ResourceSummary, CodeBlock });
+export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, {
+  ResourceSummary, CodeBlock, Section
+});
 
 export {
   LIVE_RESOURCE_KEY, provideLiveResourceStatus, resourceRefKey, useLiveResourceStatus,

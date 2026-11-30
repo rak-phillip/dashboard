@@ -11,9 +11,9 @@ const nodes = computed(() => childNodes(props.child));
 </script>
 
 <template>
+  <!-- No background: RcSection alternates it from the host's surrounding section, like the Section component. -->
   <RcSection
     type="secondary"
-    background="secondary"
     mode="no-header"
     :expandable="false"
   >

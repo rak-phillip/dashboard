@@ -40,7 +40,7 @@
       "properties": {
         "title": {
           "$ref": "common_types.json#/$defs/DynamicString",
-          "description": "Short caption, for example \"checkout-7c9d\u2026 (last 60 lines)\"."
+          "description": "Short caption, for example \"checkout-7c9d… (last 60 lines)\"."
         },
         "content": {
           "$ref": "common_types.json#/$defs/DynamicString",
@@ -58,6 +58,39 @@
       },
       "required": [
         "content"
+      ]
+    },
+    "Section": {
+      "type": "object",
+      "description": "A titled group of components, rendered as a Rancher Dashboard section. Use one per group of related content or form fields (for example \"Basics\", \"Networking\", \"Evidence\", \"Suggested fix\") instead of a Card with a bold Text as its heading. Sections can nest; Dashboard picks the backgrounds.",
+      "properties": {
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Section heading. Leave it out only for a plain group without a heading."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "secondary",
+            "primary"
+          ],
+          "description": "secondary (default) is a raised panel; primary is a lighter, borderless group for subsections inside another Section."
+        },
+        "expandable": {
+          "type": "boolean",
+          "description": "Whether the user can collapse the section from its header. Needs a title."
+        },
+        "expanded": {
+          "type": "boolean",
+          "description": "Whether an expandable section starts open. Start advanced or rarely changed groups collapsed."
+        },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "The components inside the section, top to bottom."
+        }
+      },
+      "required": [
+        "children"
       ]
     }
   }
