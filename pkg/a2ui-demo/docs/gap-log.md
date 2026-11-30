@@ -18,6 +18,29 @@ whether the existing piece worked as is (fit), worked with a workaround (partial
 | C2 | Use Rancher Components outside Dashboard (renderer example app, community adopters) | partial | Not attempted yet. `@rancher/components` 0.3.0-alpha.5 has CodeMirror, Lezer and the Vim keymap as hard `dependencies`, so installing it for one separator pulls the editor stack | Move editor dependencies behind a subpath export or optional peer dependencies; recheck the published package's exports and types | 2026-11-30 |
 | C3 | Library usage is only enforced inside this repository | partial | `local-rules/no-hr-element` rejected `<hr>` in our code and pointed to `RcSeparator`. Good signal, but it only exists in Dashboard's own ESLint config; extensions use `shell/eslint.config.base.mjs` without local rules | Ship the "use the Rc component" rules in the base config extensions consume | 2026-11-30 |
 
+| C4 | Patch preview: show the real diff before an app-owned change | partial | Rancher Components has no diff component. Used shell's `FileDiff` (`@shell/components/FileDiff.vue`). It takes plain `orig`/`neu` strings and has no store, but it lives in shell and depends on `diff`, `diff2html` and diff2html's global CSS. shell's `YamlEditor` diff mode is worse: it reads the `DIFF` user pref from the store | Promote `FileDiff` to an `RcDiff` in Components (plain-string props, unified/split as a prop rather than a store pref); consider `@codemirror/merge` to reuse RcCodeMirror | 2026-11-30 |
+| C5 | Confirmation dialog owned by the page | fit | `RcModal` driven by a local `show` ref, with the `primary-action` slot holding an RcButton. The stateless design fits app-owned confirmation well. No `promptModal`/store round trip is needed, which would add coupling | Keep as the pattern for generated-UI confirmations. Its `useI18n`/`focusTrap` imports are covered by the audit below | 2026-11-30 |
+| C6 | Info and error notices in the review | fit | `Banner` with `color="info"`/`"error"` and plain `label` strings works. It still imports `useI18n` and `nlToBr`/`escapeHtml` from shell (audit below) | — | 2026-11-30 |
+
+### Standalone audit: what Rancher Components still takes from Dashboard
+
+Goal: `@rancher/components` usable with no `@shell`, Vuex store, Dashboard i18n or global CSS.
+Snapshot of `pkg/rancher-components/src/components` on 2026-11-30 (`b985de7e01`); tests excluded.
+17 files import `@shell` or `vuex`. **Clean:** RcButton, RcSeparator, RcHeading, RcIcon, RcCodeMirror.
+
+| Dependency (import) | Used by | What it really needs | Proposed store-free abstraction |
+|---|---|---|---|
+| `useI18n` (`@shell/composables/useI18n`) plus `useStore` from `vuex` | Accordion, Banner, Checkbox, LabeledInput, RadioGroup, RcModalDialog, RcDrawer(+Footer), RcItemCard | A `t(key)` function. The store is only the i18n provider | Components-owned `provideRcI18n(t)` / `useRcI18n()` with built-in English fallbacks; Dashboard provides its `t` once at app setup. Removes most `vuex` imports in one change |
+| `generateRandomAlphaString` (`@shell/utils/string`) | 5 files (ids for ARIA wiring) | Unique ids | Vue 3.5 `useId()` |
+| `focusTrap` composables (`@shell/composables/focusTrap`) | RcModalDialog | Focus trapping | Move into Components (or use the native `<dialog>` inert behavior) |
+| `_EDIT` / `_VIEW` (`@shell/config/query-params`) | 4 form components | A `mode` string | A Components-owned `FormMode` type |
+| `useLabeledFormElement`, `useCompactInput`, `useVeeValidateField` (`@shell/composables/*`) | LabeledInput and form controls | Label/compact/validation behavior | Move the composables into Components; keep vee-validate behind an optional adapter |
+| `useInSummary` (`@shell/components/TableOfContents`) | RcSection and others | Page-layout context | Inject a context with a no-op default |
+| `LabeledSelect`, `ActionMenuShell`, `LazyImage`, `IconOrSvg` (`@shell/components/*`) | StringList, RcItemCard, RcDropdown… | Shell components | Components equivalents or slots; this is the hardest coupling |
+| `clean-tooltip` type, `escapeHtml`, `nlToBr`, array helpers, `error.stringify` (`@shell/utils`, `@shell/directives`) | Banner, StringList, RcIconTooltip | Small pure utilities | Copy into a Components `utils/` |
+
+Consequence for A2UI: the demo can use RcModal, Banner and LabeledInput inside Dashboard today, but a renderer example outside Dashboard can't, until at least the i18n provider exists.
+
 ## Dashboard platform
 
 | # | Need | Fit | What we did | Proposed change | Found |

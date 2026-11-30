@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import {
+  computed, nextTick, ref, shallowRef, watch
+} from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { useI18n } from '@shell/composables/useI18n';
@@ -7,20 +9,45 @@ import type { ActionPayload } from '@a2ui/web_core/state';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { basicVueCatalog } from '../a2ui-vue/basic';
 import { useFixturePlayer, type Fixture } from '../replay/fixture-player';
+import { planReadinessPatch, type ReadinessPatchPlan } from '../replay/readiness-patch';
+import { RECORDED_CHECKOUT_DEPLOYMENT } from '../replay/recorded-deployment';
 import checkoutReadiness from '../fixtures/checkout-readiness.json';
+import PatchReviewModal from './PatchReviewModal.vue';
 
 const emit = defineEmits<{ reset: [] }>();
 
 const { t } = useI18n(useStore());
 const fixture = checkoutReadiness as Fixture;
-const log = ref<{ direction: 'in' | 'out' | 'error'; text: string }[]>([]);
+const log = ref<{ direction: 'in' | 'out' | 'app' | 'error'; text: string }[]>([]);
+const review = shallowRef<ReadinessPatchPlan>();
+const reviewOpen = ref(false);
+const patchApplied = ref(false);
 
 const session = useA2uiSession({
   catalogs: [basicVueCatalog],
   onAction(action: ActionPayload) {
     log.value.push({ direction: 'out', text: `${ action.name } ${ JSON.stringify(action.context ?? {}) }` });
-    // Day 3 replaces this with the app-owned patch review before continuing.
-    player.notifyAction(action.name);
+
+    if (action.name !== 'review_patch') {
+      player.notifyAction(action.name);
+
+      return;
+    }
+
+    if (patchApplied.value) {
+      log.value.push({ direction: 'app', text: t('a2uiDemo.log.duplicate', {}, true) });
+
+      return;
+    }
+
+    // The agent's action only asks for a review; Dashboard computes the patch
+    // from the Deployment and continues only after the user confirms it.
+    review.value = planReadinessPatch(action.context, RECORDED_CHECKOUT_DEPLOYMENT);
+    reviewOpen.value = true;
+    log.value.push({
+      direction: 'app',
+      text:      review.value.ok ? t('a2uiDemo.log.planned', { port: review.value.to }, true) : t('a2uiDemo.log.rejected', { reason: review.value.reason }, true)
+    });
   },
 });
 
@@ -40,7 +67,7 @@ const player = useFixturePlayer(fixture, {
 const status = computed(() => {
   switch (player.state.value) {
   case 'waiting':
-    return t('a2uiDemo.page.waiting', { action: player.waitingFor.value }, true);
+    return player.waitingFor.value === 'review_patch' ? t('a2uiDemo.page.waitingReview') : t('a2uiDemo.page.waiting', { action: player.waitingFor.value }, true);
   case 'done':
     return t('a2uiDemo.page.done');
   case 'failed':
@@ -49,6 +76,24 @@ const status = computed(() => {
     return '';
   }
 });
+
+function confirmPatch() {
+  if (!review.value?.ok || patchApplied.value) {
+    return;
+  }
+
+  patchApplied.value = true;
+  reviewOpen.value = false;
+  log.value.push({ direction: 'app', text: t('a2uiDemo.log.applied', { operations: JSON.stringify(review.value.operations) }, true) });
+  player.notifyAction('review_patch');
+}
+
+function closeReview() {
+  if (reviewOpen.value) {
+    reviewOpen.value = false;
+    log.value.push({ direction: 'app', text: t('a2uiDemo.log.cancelled', {}, true) });
+  }
+}
 
 const logEl = ref<HTMLElement>();
 
@@ -104,6 +149,13 @@ watch(() => log.value.length, async() => {
         </ol>
       </section>
     </div>
+
+    <PatchReviewModal
+      :show="reviewOpen"
+      :plan="review"
+      @confirm="confirmPatch"
+      @close="closeReview"
+    />
   </div>
 </template>
 
@@ -129,6 +181,12 @@ watch(() => log.value.length, async() => {
     list-style: none;
     font-family: monospace;
     font-size: 12px;
+  }
+
+  li {
+    margin-bottom: 4px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .direction {

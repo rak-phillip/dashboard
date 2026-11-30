@@ -7,5 +7,26 @@ a2uiDemo:
     play: Play
     reset: Reset
     waiting: 'Waiting for "{action}"'
+    waitingReview: Waiting for you to review the suggested change
     done: Replay complete
     log: Event log
+  review:
+    title: Review patch
+    simulated: 'Replay mode: Dashboard computed this patch from a recorded copy of the Deployment. Applying it is simulated and sends nothing to the cluster.'
+    summary: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
+    operation: 'JSON patch:'
+    apply: Apply patch (simulated)
+    rejected:
+      notObject: The agent's request has no resource details, so there is nothing to patch.
+      wrongKind: The agent asked to patch a different kind of resource than the one being diagnosed.
+      wrongTarget: The agent asked to patch a different Deployment than the one being diagnosed.
+      unknownContainer: The Deployment has no container with the name the agent gave.
+      noHttpProbe: The container has no HTTP readiness probe to change.
+      invalidPort: Enter a port number between 1 and 65535.
+      unchanged: The probe already uses this port, so there is nothing to change.
+  log:
+    planned: 'Dashboard computed a patch from the Deployment: readiness probe port → {port}'
+    rejected: 'Dashboard rejected the request: {reason}'
+    applied: 'Patch applied (simulated): {operations}'
+    cancelled: Review closed without applying
+    duplicate: Ignored a second review request; the patch was already applied

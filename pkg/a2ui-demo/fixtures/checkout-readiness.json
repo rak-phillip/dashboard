@@ -228,6 +228,26 @@
             "path": "/rollout",
             "value": { "updated": 2, "ready": 1, "desired": 3, "message": "New pods are passing their readiness checks…" }
           }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/workload/ready",
+            "value": 1
+          }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/pods",
+            "value": [
+              { "name": "checkout-5b8f9d7c4-r2lnx", "phase": "Running", "ready": "1/1", "restarts": 0 },
+              { "name": "checkout-5b8f9d7c4-wm8qz", "phase": "Running", "ready": "0/1", "restarts": 0 },
+              { "name": "checkout-7c9d8f6b5-tq6wd", "phase": "Terminating", "ready": "0/1", "restarts": 0 }
+            ]
+          }
         }
       ]
     },
@@ -249,6 +269,18 @@
             "surfaceId": "checkout-diagnosis",
             "path": "/workload/ready",
             "value": 3
+          }
+        },
+        {
+          "version": "1.0",
+          "updateDataModel": {
+            "surfaceId": "checkout-diagnosis",
+            "path": "/pods",
+            "value": [
+              { "name": "checkout-5b8f9d7c4-r2lnx", "phase": "Running", "ready": "1/1", "restarts": 0 },
+              { "name": "checkout-5b8f9d7c4-wm8qz", "phase": "Running", "ready": "1/1", "restarts": 0 },
+              { "name": "checkout-5b8f9d7c4-c7jtp", "phase": "Running", "ready": "1/1", "restarts": 0 }
+            ]
           }
         }
       ]
