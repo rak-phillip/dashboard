@@ -53,6 +53,8 @@ Snapshot of `pkg/rancher-components/src/components` at `b985de7e01`, tests exclu
 | `LabeledSelect`, `ActionMenuShell`, `LazyImage`, `IconOrSvg` (`@shell/components/*`) | StringList, RcItemCard, RcDropdown… | Imports shell components | Components equivalents or slots; the hardest coupling |
 | Small utilities (`escapeHtml`, `nlToBr`, array helpers, `stringify`, tooltip type) | Banner, StringList, RcIconTooltip | Imports shell | Copy into Components `utils/` |
 
+The i18n rows have a drafted proposal (`provideRcI18n` / `useRcI18n` with English fallbacks, Dashboard providing `t` once; 2026-11-30, kept with Phillip's notes).
+
 Why unit tests don't show any of this: `jest.setup.js` mocks `@shell/composables/useI18n` globally (lines 82–87) and sets `config.global.mocks.t`, so no Components test runs the real i18n path (see P7).
 
 Consequence for A2UI: inside Dashboard the Rancher catalog uses RcButton, RcSeparator, RcSection and LabeledInput, and the demo uses RcModal and Banner. A renderer example outside Dashboard can use only RcButton and RcSeparator from that set until the i18n provider and directive registration exist.
