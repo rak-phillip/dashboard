@@ -12,6 +12,8 @@ import type { ReadinessPatchPlan } from '../replay/readiness-patch';
 const props = defineProps<{
   show: boolean;
   plan?: ReadinessPatchPlan;
+  /** Computed from the live object; applying is not offered in this build. */
+  live?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -42,7 +44,7 @@ const diff = computed(() => {
     <Banner
       class="review-banner"
       color="info"
-      :label="t('a2uiDemo.review.simulated', {}, true)"
+      :label="t(live ? 'a2uiDemo.review.liveNotice' : 'a2uiDemo.review.simulated', {}, true)"
     />
     <template v-if="plan?.ok">
       <p>
@@ -72,7 +74,10 @@ const diff = computed(() => {
       :label="t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
     />
 
-    <template #primary-action>
+    <template
+      v-if="!live"
+      #primary-action
+    >
       <RcButton
         variant="primary"
         :disabled="!plan?.ok"
@@ -80,6 +85,18 @@ const diff = computed(() => {
         @click="emit('confirm')"
       >
         {{ t('a2uiDemo.review.apply') }}
+      </RcButton>
+    </template>
+    <template
+      v-else
+      #actions="{ close }"
+    >
+      <RcButton
+        variant="secondary"
+        data-testid="a2ui-demo-patch-close"
+        @click="close()"
+      >
+        {{ t('a2uiDemo.review.close') }}
       </RcButton>
     </template>
   </RcModal>

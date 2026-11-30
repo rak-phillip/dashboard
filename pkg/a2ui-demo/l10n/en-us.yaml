@@ -4,6 +4,10 @@ a2uiDemo:
   page:
     title: Generative UI troubleshooting
     replayBadge: Replayed fixture
+    liveBadge: Live, read-only
+    modeLabel: Demo mode
+    modeReplay: Replay
+    modeLive: Live
     play: Play
     reset: Reset
     waiting: 'Waiting for "{action}"'
@@ -20,6 +24,8 @@ a2uiDemo:
     summary: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
     operation: 'JSON patch:'
     apply: Apply patch (simulated)
+    close: Close
+    liveNotice: Computed just now from the live Deployment. This build only reviews; applying the patch is not enabled.
     rejected:
       notObject: The agent's request has no resource details, so there is nothing to patch.
       wrongKind: The agent asked to patch a different kind of resource than the one being diagnosed.
@@ -40,3 +46,16 @@ a2uiDemo:
     notReady: Not ready
     count: '{ready}/{desired} ready'
     namespace: 'in {namespace}'
+  live:
+    notice: 'Live mode: Claude (Opus 5.5 on Vertex AI) investigates this namespace through Dashboard with your permissions, read-only. Workload specs, pod states and events from the namespace are sent to the model, without environment variables or annotations. Use disposable clusters only.'
+    namespace: Namespace
+    question: Question
+    defaultQuestion: "Why isn't the checkout Deployment becoming ready?"
+    ask: Ask
+    thinking: Claude is thinking…
+    tools: Reading the namespace (read-only)…
+    done: Answer complete
+    step: 'Step {step}: {calls} · {input} in ({cached} cached), {output} out'
+    rendered: 'Rendered {count} A2UI message(s)'
+    renderRejected: 'Renderer rejected {count} message(s); errors sent back to the model'
+    reviewPlanned: 'Review requested: patch computed from the live Deployment, probe port → {port}'

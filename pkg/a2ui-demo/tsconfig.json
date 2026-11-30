@@ -50,6 +50,7 @@
     "../../shell/types/vue-shim.d.ts"
   ],
   "exclude": [
-    "../../node_modules"
+    "../../node_modules",
+    "server"
   ]
 }

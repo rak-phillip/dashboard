@@ -1,0 +1,162 @@
+/**
+ * Read-only tools the model may call, executed in the browser through the
+ * Dashboard store with the user's own session and permissions. Every tool is
+ * fixed to one namespace, and results are trimmed to what a diagnosis needs:
+ * no environment variables, annotations (last-applied-configuration holds the
+ * whole manifest), managed fields or secret references.
+ */
+
+type Json = Record<string, any>;
+
+export const WORKLOAD_TYPES: Record<string, string> = {
+  Deployment:  'apps.deployment',
+  StatefulSet: 'apps.statefulset',
+  DaemonSet:   'apps.daemonset',
+};
+
+const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
+const SELECTOR = /^[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*(\s*,\s*[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*)*$/;
+const MAX_PODS = 20;
+const MAX_EVENTS = 30;
+const MAX_MESSAGE = 300;
+
+function container(c: Json) {
+  return {
+    name:  c.name,
+    image: c.image,
+    ports: c.ports?.map((p: Json) => ({
+      name: p.name, containerPort: p.containerPort, protocol: p.protocol
+    })),
+    readinessProbe: c.readinessProbe,
+    livenessProbe:  c.livenessProbe,
+    startupProbe:   c.startupProbe,
+    resources:      c.resources,
+  };
+}
+
+export function trimWorkload(raw: Json) {
+  return {
+    kind:      raw.kind,
+    name:      raw.metadata?.name,
+    namespace: raw.metadata?.namespace,
+    replicas:  {
+      desired:   raw.spec?.replicas,
+      ready:     raw.status?.readyReplicas ?? 0,
+      updated:   raw.status?.updatedReplicas ?? 0,
+      available: raw.status?.availableReplicas ?? 0,
+    },
+    selector:   raw.spec?.selector?.matchLabels,
+    conditions: raw.status?.conditions?.map((c: Json) => ({
+      type: c.type, status: c.status, reason: c.reason, message: c.message
+    })),
+    containers: (raw.spec?.template?.spec?.containers ?? []).map(container),
+  };
+}
+
+export function trimPods(list: Json[]) {
+  return list.slice(0, MAX_PODS).map((pod) => {
+    const statuses: Json[] = pod.status?.containerStatuses ?? [];
+
+    return {
+      name:       pod.metadata?.name,
+      phase:      pod.status?.phase,
+      ready:      `${ statuses.filter((s) => s.ready).length }/${ (pod.spec?.containers ?? statuses).length }`,
+      restarts:   statuses.reduce((sum, s) => sum + (s.restartCount ?? 0), 0),
+      containers: statuses.map((s) => {
+        const state = s.state?.waiting ?? s.state?.terminated;
+
+        return {
+          name: s.name, ready: s.ready, reason: state?.reason, message: state?.message?.slice(0, MAX_MESSAGE)
+        };
+      }),
+    };
+  });
+}
+
+export function trimEvents(list: Json[], objectNamePrefix = '') {
+  const when = (e: Json) => e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp ?? '';
+
+  return list
+    .filter((e) => !objectNamePrefix || (e.involvedObject?.name ?? '').startsWith(objectNamePrefix))
+    .sort((a, b) => String(when(b)).localeCompare(String(when(a))))
+    .slice(0, MAX_EVENTS)
+    .map((e) => ({
+      type:    e.type,
+      reason:  e.reason,
+      message: e.message?.slice(0, MAX_MESSAGE),
+      count:   e.count ?? 1,
+      object:  `${ e.involvedObject?.kind }/${ e.involvedObject?.name }`,
+      last:    when(e),
+    }));
+}
+
+/** Plain-object copy of a workload for the patch review: spec kept whole, noise removed. */
+export function reviewCopy(raw: Json) {
+  return {
+    apiVersion: raw.apiVersion,
+    kind:       raw.kind,
+    metadata:   {
+      name: raw.metadata?.name, namespace: raw.metadata?.namespace, labels: raw.metadata?.labels
+    },
+    spec: JSON.parse(JSON.stringify(raw.spec ?? {})),
+  };
+}
+
+export type ToolResult = { ok: true; data: unknown } | { ok: false; error: string };
+
+/** What the tools need from Dashboard: a GET with the user's session. */
+export type ClusterGet = (type: string, path: string) => Promise<Json>;
+
+export function createClusterTools(get: ClusterGet, namespace: string) {
+  async function getWorkloadRaw(kind: string, name: string) {
+    const type = WORKLOAD_TYPES[kind];
+
+    if (!type) {
+      throw new Error(`kind must be one of ${ Object.keys(WORKLOAD_TYPES).join(', ') }`);
+    }
+    if (!NAME.test(name)) {
+      throw new Error('name is not a valid Kubernetes name');
+    }
+
+    return get(type, `${ namespace }/${ name }`);
+  }
+
+  const tools: Record<string, (input: Json) => Promise<unknown>> = {
+    async get_workload(input) {
+      return trimWorkload(await getWorkloadRaw(input.kind, input.name));
+    },
+    async list_pods(input) {
+      const selector = String(input.labelSelector ?? '').trim();
+
+      if (!SELECTOR.test(selector)) {
+        throw new Error('labelSelector must look like "key=value" (comma-separated)');
+      }
+
+      return trimPods((await get('pod', `${ namespace }?labelSelector=${ encodeURIComponent(selector) }`)).data ?? []);
+    },
+    async list_events(input) {
+      return trimEvents((await get('event', namespace)).data ?? [], String(input.objectNamePrefix ?? ''));
+    },
+  };
+
+  async function run(name: string, input: unknown): Promise<ToolResult> {
+    const tool = tools[name];
+
+    if (!tool) {
+      return { ok: false, error: `unknown tool ${ name }` };
+    }
+    try {
+      return { ok: true, data: await tool((input ?? {}) as Json) };
+    } catch (e) {
+      // The Dashboard store rejects with plain objects, not Errors.
+      const failure = e as { message?: string; _statusText?: string; _status?: number } | undefined;
+      const message = failure?.message ?? (failure?._status ? `${ failure._status } ${ failure._statusText ?? '' }`.trim() : String(e));
+
+      return { ok: false, error: message };
+    }
+  }
+
+  return {
+    run, getWorkloadRaw, names: Object.keys(tools)
+  };
+}
