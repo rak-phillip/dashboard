@@ -1,6 +1,7 @@
 import { onScopeDispose, readonly, ref } from 'vue';
 import type { JsonPatchOperation, ReadinessPatchPlan } from '../replay/readiness-patch';
 import { WORKLOAD_TYPES } from './cluster-tools';
+import type { ChangePlan } from './change-plan';
 
 type Json = Record<string, any>;
 
@@ -107,6 +108,87 @@ export async function applyReadinessPatch(patch: ClusterPatch, plan: ConfirmedPl
 
     return {
       ok: false, kind: 'error', message
+    };
+  }
+}
+
+export type ValidChangePlan = Extract<ChangePlan, { ok: true }>;
+
+export type DryRunResult =
+  | { ok: true; after: Json }
+  | { ok: false; kind: 'conflict' | 'forbidden' | 'invalid' | 'error'; message: string };
+
+function failureKind(status?: number): 'conflict' | 'forbidden' | 'invalid' | 'error' {
+  if (status === 409) {
+    return 'conflict';
+  }
+  if (status === 403) {
+    return 'forbidden';
+  }
+
+  return status === 422 ? 'invalid' : 'error';
+}
+
+function changeRequest(plan: ValidChangePlan) {
+  const type = WORKLOAD_TYPES[plan.target.kind];
+
+  return {
+    type,
+    path:       `${ plan.target.namespace }/${ plan.target.name }`,
+    operations: [...plan.guards, ...plan.operations],
+  };
+}
+
+/**
+ * Sends the guarded patch with `dryRun=All`: Kubernetes validates and defaults
+ * it without persisting anything, and returns the object as it would be.
+ * Verified on Rancher v2.17 that Steve passes dryRun through (unlike labelSelector).
+ */
+export async function dryRunChange(patch: ClusterPatch, plan: ValidChangePlan): Promise<DryRunResult> {
+  const { type, path, operations } = changeRequest(plan);
+
+  if (!type) {
+    return {
+      ok: false, kind: 'error', message: `Unsupported workload kind: ${ plan.target.kind }`
+    };
+  }
+
+  try {
+    return { ok: true, after: await patch(type, `${ path }?dryRun=All`, operations) };
+  } catch (e) {
+    const { status, message } = formatStoreError(e);
+
+    return {
+      ok: false, kind: failureKind(status), message
+    };
+  }
+}
+
+/** Applies a reviewed, dry-run-validated change with the same guards. */
+export async function applyChange(patch: ClusterPatch, plan: ValidChangePlan): Promise<ApplyPatchResult> {
+  const { type, path, operations } = changeRequest(plan);
+
+  if (!type) {
+    return {
+      ok: false, kind: 'error', message: `Unsupported workload kind: ${ plan.target.kind }`
+    };
+  }
+
+  try {
+    const updated = await patch(type, path, operations);
+
+    return {
+      ok:              true,
+      operations,
+      generation:      typeof updated?.metadata?.generation === 'number' ? updated.metadata.generation : undefined,
+      resourceVersion: typeof updated?.metadata?.resourceVersion === 'string' ? updated.metadata.resourceVersion : undefined,
+    };
+  } catch (e) {
+    const { status, message } = formatStoreError(e);
+    const kind = failureKind(status);
+
+    return {
+      ok: false, kind: kind === 'invalid' ? 'conflict' : kind, message
     };
   }
 }

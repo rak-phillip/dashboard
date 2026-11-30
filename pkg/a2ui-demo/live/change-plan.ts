@@ -1,0 +1,163 @@
+import type { JsonPatchOperation } from '../replay/readiness-patch';
+import { reviewCopy, WORKLOAD_TYPES } from './cluster-tools';
+
+type Json = Record<string, any>;
+
+/**
+ * The changes an agent may ask Dashboard to review. The agent names a change
+ * and a value; Dashboard builds the RFC 6902 operations from the live object,
+ * so no path or value the model writes reaches the patch unvalidated.
+ */
+export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas'] as const;
+export type ChangeKind = typeof CHANGE_KINDS[number];
+
+export type ChangeRejection =
+  | 'notObject' | 'wrongKind' | 'wrongTarget' | 'unknownChange' | 'unknownContainer'
+  | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged';
+
+export interface ChangeTarget {
+  kind: string;
+  namespace: string;
+  name: string;
+  container?: string;
+}
+
+export type ChangePlan =
+  | {
+      ok: true;
+      change: ChangeKind;
+      target: ChangeTarget;
+      from: unknown;
+      to: string | number;
+      /** The replace operation, without guards. */
+      operations: JsonPatchOperation[];
+      /** `test` operations that make the PATCH fail if the workload changed since review. */
+      guards: JsonPatchOperation[];
+      resourceVersion?: string;
+      before: Json;
+      /** Kubernetes' dry-run result, once validated. */
+      after?: Json;
+    }
+  | { ok: false; reason: ChangeRejection };
+
+const MAX_REPLICAS = 50;
+// registry[:port]/path[:tag][@sha256:digest], lowercase path as Kubernetes requires.
+const IMAGE = /^(?:[a-zA-Z0-9.-]+(?::\d+)?\/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[\w][\w.-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/;
+
+function integer(value: unknown): number | undefined {
+  const text = String(value ?? '').trim();
+
+  return /^\d+$/.test(text) ? Number(text) : undefined;
+}
+
+/** Accepts the generic context and the original `review_patch` readiness context. */
+function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown } {
+  if (context.change === undefined && context.readinessProbePort !== undefined) {
+    return {
+      change: 'readinessProbePort', container: context.container, value: context.readinessProbePort
+    };
+  }
+
+  return {
+    change: context.change, container: context.container, value: context.value
+  };
+}
+
+export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
+  if (!context || typeof context !== 'object') {
+    return { ok: false, reason: 'notObject' };
+  }
+
+  const ctx = context as Json;
+  const { change, container, value } = normalize(ctx);
+
+  if (!WORKLOAD_TYPES[live.kind] || ctx.kind !== live.kind) {
+    return { ok: false, reason: 'wrongKind' };
+  }
+  if (ctx.namespace !== live.metadata?.namespace || ctx.name !== live.metadata?.name) {
+    return { ok: false, reason: 'wrongTarget' };
+  }
+  if (!CHANGE_KINDS.includes(change as ChangeKind)) {
+    return { ok: false, reason: 'unknownChange' };
+  }
+
+  const target: ChangeTarget = {
+    kind: live.kind, namespace: live.metadata.namespace, name: live.metadata.name
+  };
+  let path: string;
+  let from: unknown;
+  let to: string | number;
+
+  if (change === 'replicas') {
+    if (live.kind === 'DaemonSet') {
+      return { ok: false, reason: 'notScalable' };
+    }
+    const replicas = integer(value);
+
+    if (replicas === undefined || replicas > MAX_REPLICAS) {
+      return { ok: false, reason: 'invalidReplicas' };
+    }
+    path = '/spec/replicas';
+    from = live.spec?.replicas;
+    to = replicas;
+  } else {
+    const containers: Json[] = live.spec?.template?.spec?.containers ?? [];
+    const index = container === undefined || container === '' ? (containers.length === 1 ? 0 : -1) : containers.findIndex((c) => c.name === container);
+
+    if (index < 0) {
+      return { ok: false, reason: 'unknownContainer' };
+    }
+    target.container = containers[index].name;
+
+    if (change === 'image') {
+      const image = String(value ?? '').trim();
+
+      if (!image || image.length > 255 || !IMAGE.test(image)) {
+        return { ok: false, reason: 'invalidImage' };
+      }
+      path = `/spec/template/spec/containers/${ index }/image`;
+      from = containers[index].image;
+      to = image;
+    } else {
+      const port = integer(value);
+
+      if (containers[index].readinessProbe?.httpGet?.port === undefined) {
+        return { ok: false, reason: 'noHttpProbe' };
+      }
+      if (port === undefined || port < 1 || port > 65535) {
+        return { ok: false, reason: 'invalidPort' };
+      }
+      path = `/spec/template/spec/containers/${ index }/readinessProbe/httpGet/port`;
+      from = containers[index].readinessProbe.httpGet.port;
+      to = port;
+    }
+  }
+
+  if (from === to) {
+    return { ok: false, reason: 'unchanged' };
+  }
+
+  const resourceVersion = live.metadata?.resourceVersion;
+  const guards: JsonPatchOperation[] = [
+    ...(resourceVersion ? [{
+      op: 'test' as const, path: '/metadata/resourceVersion', value: resourceVersion
+    }] : []),
+    ...(from === undefined ? [] : [{
+      op: 'test' as const, path, value: from as string | number
+    }]),
+  ];
+
+  return {
+    ok:         true,
+    change:     change as ChangeKind,
+    target,
+    from,
+    to,
+    operations: [{
+      op: 'replace', path, value: to
+    }],
+    guards,
+    resourceVersion,
+    before: reviewCopy(live),
+  };
+}

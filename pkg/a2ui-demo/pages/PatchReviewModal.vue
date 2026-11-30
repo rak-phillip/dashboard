@@ -8,12 +8,16 @@ import { Banner } from '@components/Banner';
 import FileDiff from '@shell/components/FileDiff.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ReadinessPatchPlan } from '../replay/readiness-patch';
+import type { ChangePlan } from '../live/change-plan';
 
 const props = defineProps<{
   show: boolean;
-  plan?: ReadinessPatchPlan;
+  plan?: ReadinessPatchPlan | ChangePlan;
   /** Computed from the live object; confirming sends a real JSON Patch to the cluster. */
   live?: boolean;
+  /** Live only: whether Kubernetes accepted the guarded patch in a server-side dry run. */
+  validation?: 'pending' | 'valid' | 'invalid';
+  validationError?: string;
   applying?: boolean;
   applyError?: string;
 }>();
@@ -26,12 +30,31 @@ const emit = defineEmits<{
 const { t } = useI18n(useStore());
 
 const diff = computed(() => {
-  if (!props.plan?.ok) {
+  if (!props.plan?.ok || !props.plan.after) {
     return undefined;
   }
 
   return { orig: jsyaml.dump(props.plan.before), neu: jsyaml.dump(props.plan.after) };
 });
+
+const summary = computed(() => {
+  const plan = props.plan;
+
+  if (!plan?.ok) {
+    return '';
+  }
+
+  const args = {
+    kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name, container: plan.target.container, from: plan.from, to: plan.to
+  };
+
+  return 'change' in plan ? t(`a2uiDemo.review.change.${ plan.change }`, args, true) : t('a2uiDemo.review.summary', args, true);
+});
+
+const operations = computed(() => (props.plan?.ok ? [...('guards' in props.plan ? props.plan.guards : []), ...props.plan.operations] : []));
+
+// In live mode nothing can be applied until Kubernetes has validated the exact patch.
+const canApply = computed(() => !!props.plan?.ok && !props.applying && (!props.live || props.validation === 'valid'));
 </script>
 
 <template>
@@ -56,12 +79,14 @@ const diff = computed(() => {
       data-testid="a2ui-demo-patch-error"
     />
     <template v-if="plan?.ok">
-      <p>
-        {{ t('a2uiDemo.review.summary', {
-          kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name,
-          container: plan.target.container, from: plan.from, to: plan.to
-        }, true) }}
-      </p>
+      <p>{{ summary }}</p>
+      <Banner
+        v-if="live && validation"
+        class="review-banner"
+        :color="validation === 'invalid' ? 'error' : validation === 'valid' ? 'success' : 'info'"
+        :label="validation === 'invalid' ? t('a2uiDemo.review.dryRunFailed', { detail: validationError }, true) : t(validation === 'valid' ? 'a2uiDemo.review.dryRunValid' : 'a2uiDemo.review.dryRunPending', {}, true)"
+        data-testid="a2ui-demo-patch-validation"
+      />
       <FileDiff
         v-if="diff"
         :filename="`${ plan.target.name }.yaml`"
@@ -73,7 +98,7 @@ const diff = computed(() => {
       />
       <p class="operation">
         <span>{{ t('a2uiDemo.review.operation') }}</span>
-        <code>{{ JSON.stringify(plan.operations) }}</code>
+        <code>{{ JSON.stringify(operations) }}</code>
       </p>
     </template>
     <Banner
@@ -94,7 +119,7 @@ const diff = computed(() => {
       </RcButton>
       <RcButton
         variant="primary"
-        :disabled="!plan?.ok || applying"
+        :disabled="!canApply"
         :aria-busy="applying || undefined"
         data-testid="a2ui-demo-patch-apply"
         @click="emit('confirm')"

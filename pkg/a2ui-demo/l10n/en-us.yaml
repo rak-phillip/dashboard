@@ -29,6 +29,13 @@ a2uiDemo:
     cancel: Cancel
     close: Close
     liveNotice: Computed just now from the live Deployment. Confirming sends this exact JSON patch to the cluster using your Dashboard permissions.
+    dryRunPending: Kubernetes is validating this exact patch (server-side dry run)…
+    dryRunValid: Kubernetes accepted this exact patch in a server-side dry run. The diff shows the result it would store.
+    dryRunFailed: 'Kubernetes rejected this patch in a server-side dry run ({detail}). Nothing was changed.'
+    change:
+      image: '{kind} {namespace}/{name}, container {container}: image {from} → {to}'
+      readinessProbePort: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
+      replicas: '{kind} {namespace}/{name}: replicas {from} → {to}'
     conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
     forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
     failed: 'Could not apply the patch ({detail}).'
@@ -39,7 +46,11 @@ a2uiDemo:
       unknownContainer: The Deployment has no container with the name the agent gave.
       noHttpProbe: The container has no HTTP readiness probe to change.
       invalidPort: Enter a port number between 1 and 65535.
-      unchanged: The probe already uses this port, so there is nothing to change.
+      unchanged: The workload already has this value, so there is nothing to change.
+      unknownChange: The agent asked for a kind of change Dashboard does not offer. Only image, readiness probe port and replicas can be changed here.
+      invalidImage: Enter a valid container image reference, for example registry/name:tag.
+      invalidReplicas: Enter a whole number of replicas from 0 to 50.
+      notScalable: A DaemonSet runs one pod per node, so its replica count cannot be changed.
   log:
     step: '{label} ({count} messages)'
     review: 'Review requested for port {port}: {outcome}'
@@ -78,6 +89,8 @@ a2uiDemo:
     renderRejected: 'Renderer rejected {count} message(s); errors sent back to the model'
     reviewPlanned: 'Review requested: patch computed from the live Deployment, probe port → {port}'
     patchApplied: 'Patch applied to {name}: readiness probe port {from} → {to}'
+    changePlanned: 'Review requested for {name}: {change} {from} → {to}'
+    changeApplied: 'Change applied to {name}: {change} {from} → {to}'
     rolloutTitle: Live rollout
     rolloutSuccessBanner: 'Fix applied: Deployment {name} in {namespace} is now {ready}/{desired} ready.'
     preFixSnapshot: Diagnosis before fix (snapshot)

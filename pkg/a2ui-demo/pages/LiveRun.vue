@@ -13,10 +13,10 @@ import {
   dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog, resourceRefKey, type LiveResourceStatus
 } from '../rancher-catalog';
 import { createClusterTools, reviewCopy, type ClusterGet } from '../live/cluster-tools';
-import { applyReadinessPatch, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
+import { applyChange, dryRunChange, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
+import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
-import { planReadinessPatch, type ReadinessPatchPlan } from '../replay/readiness-patch';
 import EventLog from './EventLog.vue';
 import PatchReviewModal from './PatchReviewModal.vue';
 import type { LogEntry } from './types';
@@ -30,7 +30,9 @@ const { t } = useI18n(store);
 const namespace = ref('a2ui-demo');
 const question = ref(t('a2uiDemo.live.defaultQuestion', {}, true));
 const log = ref<LogEntry[]>([]);
-const review = shallowRef<ReadinessPatchPlan>();
+const review = shallowRef<ChangePlan>();
+const validation = ref<'pending' | 'valid' | 'invalid'>();
+const validationError = ref<string>();
 const reviewOpen = ref(false);
 const applying = ref(false);
 const applyError = ref<string>();
@@ -151,24 +153,52 @@ async function openReview(action: ActionPayload) {
   }
 
   applyError.value = undefined;
+  validation.value = undefined;
+  validationError.value = undefined;
 
   try {
-    const raw = await tools.value.getWorkloadRaw(kind, name);
-
-    review.value = planReadinessPatch(context, reviewCopy(raw), raw?.metadata?.resourceVersion);
+    review.value = planWorkloadChange(context, await tools.value.getWorkloadRaw(kind, name));
   } catch (e) {
     review.value = { ok: false, reason: 'wrongTarget' };
   }
   reviewOpen.value = true;
+
+  const plan = review.value;
+
   log.value.push({
     kind:    'review',
-    summary: review.value.ok ? t('a2uiDemo.live.reviewPlanned', { port: review.value.to }, true) : t(`a2uiDemo.review.rejected.${ review.value.reason }`, {}, true),
+    summary: plan.ok ? t('a2uiDemo.live.changePlanned', {
+      name: plan.target.name, change: plan.change, from: String(plan.from), to: String(plan.to)
+    }, true) : t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true),
     details: [JSON.stringify(context, null, 2)],
+  });
+
+  if (!plan.ok) {
+    return;
+  }
+
+  // Kubernetes validates the exact guarded patch before Apply is offered.
+  validation.value = 'pending';
+  const result = await dryRunChange(patch, plan);
+
+  if (review.value !== plan) {
+    return;
+  }
+  if (result.ok) {
+    review.value = { ...plan, after: reviewCopy(result.after) };
+    validation.value = 'valid';
+  } else {
+    validation.value = 'invalid';
+    validationError.value = result.message;
+  }
+  log.value.push({
+    kind:    result.ok ? 'review' : 'error',
+    summary: t(result.ok ? 'a2uiDemo.review.dryRunValid' : 'a2uiDemo.review.dryRunFailed', { detail: result.ok ? '' : result.message }, true),
   });
 }
 
 async function confirmPatch() {
-  if (!review.value?.ok || applying.value) {
+  if (!review.value?.ok || applying.value || validation.value !== 'valid') {
     return;
   }
 
@@ -181,7 +211,7 @@ async function confirmPatch() {
   applying.value = true;
   applyError.value = undefined;
 
-  const result = await applyReadinessPatch(patch, plan);
+  const result = await applyChange(patch, plan);
 
   applying.value = false;
 
@@ -201,8 +231,8 @@ async function confirmPatch() {
   lastRolloutKey = '';
   log.value.push({
     kind:    'review',
-    summary: t('a2uiDemo.live.patchApplied', {
-      name: plan.target.name, from: plan.from, to: plan.to
+    summary: t('a2uiDemo.live.changeApplied', {
+      name: plan.target.name, change: plan.change, from: String(plan.from), to: String(plan.to)
     }, true),
     details: [JSON.stringify(result.operations, null, 2)],
   });
@@ -220,7 +250,7 @@ function closeReview() {
 const session = useA2uiSession({
   catalogs: [rancherVueCatalog, dashboardVueCatalog],
   onAction(action) {
-    if (action.name === 'review_patch') {
+    if (action.name === 'review_change' || action.name === 'review_patch') {
       openReview(action);
     } else {
       const ctx = (action.context ?? {}) as Record<string, unknown>;
@@ -517,6 +547,8 @@ async function ask(override?: string) {
       :plan="review"
       :applying="applying"
       :apply-error="applyError"
+      :validation="validation"
+      :validation-error="validationError"
       live
       @confirm="confirmPatch"
       @close="closeReview"
