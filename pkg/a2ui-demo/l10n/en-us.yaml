@@ -25,8 +25,9 @@ a2uiDemo:
       invalidPort: Enter a port number between 1 and 65535.
       unchanged: The probe already uses this port, so there is nothing to change.
   log:
-    planned: 'Dashboard computed a patch from the Deployment: readiness probe port → {port}'
-    rejected: 'Dashboard rejected the request: {reason}'
-    applied: 'Patch applied (simulated): {operations}'
-    cancelled: Review closed without applying
+    step: '{label} ({count} messages)'
+    review: 'Review requested for port {port}: {outcome}'
+    planned: 'patch planned, probe port → {port}'
+    applied: applied (simulated)
+    cancelled: closed without applying
     duplicate: Ignored a second review request; the patch was already applied

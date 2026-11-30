@@ -40,6 +40,7 @@ const diff = computed(() => {
     @close="emit('close')"
   >
     <Banner
+      class="review-banner"
       color="info"
       :label="t('a2uiDemo.review.simulated', {}, true)"
     />
@@ -66,6 +67,7 @@ const diff = computed(() => {
     </template>
     <Banner
       v-else-if="plan"
+      class="review-banner"
       color="error"
       :label="t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
     />
@@ -84,6 +86,11 @@ const diff = computed(() => {
 </template>
 
 <style lang="scss" scoped>
+// Banner carries its own vertical margin, which stacks with RcModal's section gap.
+.review-banner {
+  margin: 0;
+}
+
 .operation {
   display: flex;
   flex-wrap: wrap;
