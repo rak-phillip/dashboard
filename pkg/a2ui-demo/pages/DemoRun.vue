@@ -122,9 +122,10 @@ async function play() {
 const status = computed(() => {
   switch (player.state.value) {
   case 'playing': {
-    const step = fixture.steps[Math.min(player.nextStep.value, fixture.steps.length - 1)];
+    // Announce what is on screen, not the step the player is waiting to apply.
+    const applied = fixture.steps[player.nextStep.value - 1];
 
-    return t('a2uiDemo.page.playing', { label: step.label }, true);
+    return applied ? t('a2uiDemo.page.playing', { label: applied.label }, true) : t('a2uiDemo.page.starting');
   }
   case 'waiting':
     return player.waitingFor.value === 'review_patch' ? t('a2uiDemo.page.waitingReview') : t('a2uiDemo.page.waiting', { action: player.waitingFor.value }, true);
