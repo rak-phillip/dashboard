@@ -7,6 +7,9 @@
 # Fix by hand (what the demo's confirmed patch does):
 #   kubectl -n a2ui-demo patch deploy/checkout --type=json \
 #     -p '[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":8080}]'
+# Reset to the broken state after a fix (re-applying alone only starts a
+# rolling update that stalls while the healthy old pods keep serving):
+#   kubectl -n a2ui-demo delete deployment checkout && kubectl apply -f checkout.yaml
 # Tear down:
 #   kubectl delete namespace a2ui-demo
 apiVersion: v1
