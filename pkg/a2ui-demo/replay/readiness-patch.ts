@@ -1,7 +1,7 @@
 export interface JsonPatchOperation {
-  op: 'replace';
+  op: 'replace' | 'test';
   path: string;
-  value: number;
+  value: number | string;
 }
 
 interface Container {
@@ -11,7 +11,7 @@ interface Container {
 
 export interface DeploymentLike {
   kind: string;
-  metadata: { name: string; namespace: string };
+  metadata: { name: string; namespace: string; resourceVersion?: string };
   spec: { template: { spec: { containers: Container[] } } };
 }
 
@@ -21,6 +21,7 @@ export type ReadinessPatchPlan =
   | {
       ok: true;
       target: { kind: string; namespace: string; name: string; container: string };
+      resourceVersion?: string;
       from: number | string;
       to: number;
       operations: JsonPatchOperation[];
@@ -35,7 +36,7 @@ export type ReadinessPatchPlan =
  * patch and both sides of the diff come from the Deployment itself, so agent
  * text never becomes the description of what will change.
  */
-export function planReadinessPatch(context: unknown, live: DeploymentLike): ReadinessPatchPlan {
+export function planReadinessPatch(context: unknown, live: DeploymentLike, resourceVersion?: string): ReadinessPatchPlan {
   if (!context || typeof context !== 'object') {
     return { ok: false, reason: 'notObject' };
   }
@@ -80,11 +81,14 @@ export function planReadinessPatch(context: unknown, live: DeploymentLike): Read
 
   after.spec.template.spec.containers[index].readinessProbe!.httpGet!.port = port;
 
+  const version = resourceVersion ?? live.metadata.resourceVersion;
+
   return {
     ok:     true,
     target: {
       kind: live.kind, namespace: live.metadata.namespace, name: live.metadata.name, container: containers[index].name
     },
+    ...(version ? { resourceVersion: version } : {}),
     from:       current,
     to:         port,
     operations: [{

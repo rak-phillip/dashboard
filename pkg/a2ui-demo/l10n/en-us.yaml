@@ -4,7 +4,7 @@ a2uiDemo:
   page:
     title: Generative UI troubleshooting
     replayBadge: Replayed fixture
-    liveBadge: Live, read-only
+    liveBadge: Live · confirmed writes
     modeLabel: Demo mode
     modeReplay: Replay
     modeLive: Live
@@ -24,8 +24,14 @@ a2uiDemo:
     summary: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
     operation: 'JSON patch:'
     apply: Apply patch (simulated)
+    applyLive: Apply patch
+    applying: Applying patch…
+    cancel: Cancel
     close: Close
-    liveNotice: Computed just now from the live Deployment. This build only reviews; applying the patch is not enabled.
+    liveNotice: Computed just now from the live Deployment. Confirming sends this exact JSON patch to the cluster using your Dashboard permissions.
+    conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
+    forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
+    failed: 'Could not apply the patch ({detail}).'
     rejected:
       notObject: The agent's request has no resource details, so there is nothing to patch.
       wrongKind: The agent asked to patch a different kind of resource than the one being diagnosed.
@@ -47,7 +53,7 @@ a2uiDemo:
     count: '{ready}/{desired} ready'
     namespace: 'in {namespace}'
   live:
-    notice: 'Live mode: Claude (Opus 5.5 on Vertex AI) investigates this namespace through Dashboard with your permissions, read-only. Workload specs, pod states and events from the namespace are sent to the model, without environment variables or annotations. Use disposable clusters only.'
+    notice: 'Live mode: Claude (Opus 5.5 on Vertex AI) investigates this namespace read-only with your permissions. Workload specs, pod states and events from the namespace are sent to the model, without environment variables or annotations. Applying a fix only runs after you review and confirm the live diff. Use disposable clusters only.'
     namespace: Namespace
     question: Question
     defaultQuestion: "Why isn't the checkout Deployment becoming ready?"
@@ -59,3 +65,16 @@ a2uiDemo:
     rendered: 'Rendered {count} A2UI message(s)'
     renderRejected: 'Renderer rejected {count} message(s); errors sent back to the model'
     reviewPlanned: 'Review requested: patch computed from the live Deployment, probe port → {port}'
+    patchApplied: 'Patch applied to {name}: readiness probe port {from} → {to}'
+    rolloutTitle: Live rollout
+    rolloutSuccessBanner: 'Fix applied: Deployment {name} in {namespace} is now {ready}/{desired} ready.'
+    preFixSnapshot: Diagnosis before fix (snapshot)
+    rolloutStarting: Waiting for the rollout to start…
+    rolloutProgress: 'Rolling out {name}: {ready}/{desired} ready ({updated} updated)'
+    rolloutComplete: 'Rollout complete: {name} is {ready}/{desired} ready'
+    rolloutTimeout: 'Timed out waiting for the rollout to finish; check the Deployment in Dashboard.'
+    rolloutBadge:
+      rolling: Rolling out
+      ready: Ready
+      timeout: Timed out
+      error: Error

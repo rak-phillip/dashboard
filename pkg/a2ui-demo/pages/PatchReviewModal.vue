@@ -12,8 +12,10 @@ import type { ReadinessPatchPlan } from '../replay/readiness-patch';
 const props = defineProps<{
   show: boolean;
   plan?: ReadinessPatchPlan;
-  /** Computed from the live object; applying is not offered in this build. */
+  /** Computed from the live object; confirming sends a real JSON Patch to the cluster. */
   live?: boolean;
+  applying?: boolean;
+  applyError?: string;
 }>();
 
 const emit = defineEmits<{
@@ -39,12 +41,19 @@ const diff = computed(() => {
     size="large"
     :click-to-close="false"
     data-testid="a2ui-demo-patch-review"
-    @close="emit('close')"
+    @close="!applying && emit('close')"
   >
     <Banner
       class="review-banner"
-      color="info"
+      :color="live ? 'warning' : 'info'"
       :label="t(live ? 'a2uiDemo.review.liveNotice' : 'a2uiDemo.review.simulated', {}, true)"
+    />
+    <Banner
+      v-if="applyError"
+      class="review-banner"
+      color="error"
+      :label="applyError"
+      data-testid="a2ui-demo-patch-error"
     />
     <template v-if="plan?.ok">
       <p>
@@ -74,29 +83,23 @@ const diff = computed(() => {
       :label="t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
     />
 
-    <template
-      v-if="!live"
-      #primary-action
-    >
-      <RcButton
-        variant="primary"
-        :disabled="!plan?.ok"
-        data-testid="a2ui-demo-patch-apply"
-        @click="emit('confirm')"
-      >
-        {{ t('a2uiDemo.review.apply') }}
-      </RcButton>
-    </template>
-    <template
-      v-else
-      #actions="{ close }"
-    >
+    <template #actions="{ close }">
       <RcButton
         variant="secondary"
+        :disabled="applying"
         data-testid="a2ui-demo-patch-close"
         @click="close()"
       >
-        {{ t('a2uiDemo.review.close') }}
+        {{ t('a2uiDemo.review.cancel') }}
+      </RcButton>
+      <RcButton
+        variant="primary"
+        :disabled="!plan?.ok || applying"
+        :aria-busy="applying || undefined"
+        data-testid="a2ui-demo-patch-apply"
+        @click="emit('confirm')"
+      >
+        {{ t(applying ? 'a2uiDemo.review.applying' : (live ? 'a2uiDemo.review.applyLive' : 'a2uiDemo.review.apply')) }}
       </RcButton>
     </template>
   </RcModal>
