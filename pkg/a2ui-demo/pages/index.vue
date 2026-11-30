@@ -16,6 +16,7 @@ const run = ref(0);
     </header>
     <DemoRun
       :key="run"
+      :focus-play="run > 0"
       @reset="run++"
     />
   </div>

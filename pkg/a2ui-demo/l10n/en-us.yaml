@@ -8,6 +8,9 @@ a2uiDemo:
     reset: Reset
     waiting: 'Waiting for "{action}"'
     waitingReview: Waiting for you to review the suggested change
+    playing: 'Playing: {label}'
+    replayNotice: Replay mode. The agent's messages are a recording, and reviewing or applying the patch is simulated, so nothing in the cluster changes. The checkout Deployment on this cluster stays broken until it is fixed for real.
+    surfacesLabel: Agent response
     done: Replay complete
     log: Event log
   review:

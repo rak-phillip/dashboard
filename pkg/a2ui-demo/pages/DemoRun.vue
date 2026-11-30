@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import {
+  computed, nextTick, onMounted, ref, shallowRef
+} from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
+import type { RcButtonType } from '@components/RcButton/types';
+import { Banner } from '@components/Banner';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
@@ -13,6 +17,11 @@ import checkoutReadiness from '../fixtures/checkout-readiness.json';
 import EventLog from './EventLog.vue';
 import PatchReviewModal from './PatchReviewModal.vue';
 import type { LogEntry } from './types';
+
+const props = defineProps<{
+  /** Focus Play on mount, so keyboard users keep their place after Reset. */
+  focusPlay?: boolean;
+}>();
 
 const emit = defineEmits<{ reset: [] }>();
 
@@ -92,8 +101,31 @@ const player = useFixturePlayer(fixture, {
   },
 });
 
+const playButton = ref<RcButtonType>();
+const surfaces = ref<HTMLElement>();
+
+onMounted(() => {
+  if (props.focusPlay) {
+    playButton.value?.focus();
+  }
+});
+
+async function play() {
+  const playing = player.play();
+
+  // Play disables itself; move focus to where the answer will appear.
+  await nextTick();
+  surfaces.value?.focus();
+  await playing;
+}
+
 const status = computed(() => {
   switch (player.state.value) {
+  case 'playing': {
+    const step = fixture.steps[Math.min(player.nextStep.value, fixture.steps.length - 1)];
+
+    return t('a2uiDemo.page.playing', { label: step.label }, true);
+  }
   case 'waiting':
     return player.waitingFor.value === 'review_patch' ? t('a2uiDemo.page.waitingReview') : t('a2uiDemo.page.waiting', { action: player.waitingFor.value }, true);
   case 'done':
@@ -128,10 +160,11 @@ function closeReview() {
   <div class="demo-run">
     <div class="controls">
       <RcButton
+        ref="playButton"
         variant="primary"
         :disabled="player.state.value !== 'idle'"
         data-testid="a2ui-demo-play"
-        @click="player.play()"
+        @click="play"
       >
         {{ t('a2uiDemo.page.play') }}
       </RcButton>
@@ -148,8 +181,20 @@ function closeReview() {
       >{{ status }}</span>
     </div>
 
+    <Banner
+      class="replay-banner"
+      color="info"
+      :label="t('a2uiDemo.page.replayNotice', {}, true)"
+    />
+
     <div class="panes">
-      <div class="surfaces">
+      <div
+        ref="surfaces"
+        class="surfaces"
+        tabindex="-1"
+        role="region"
+        :aria-label="t('a2uiDemo.page.surfacesLabel', {}, true)"
+      >
         <A2uiSurface
           v-for="surface in session.surfaces.value"
           :key="surface.id"
@@ -175,6 +220,15 @@ function closeReview() {
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
+}
+
+.replay-banner {
+  margin: 0 0 16px;
+}
+
+.surfaces:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
 }
 
 .panes {

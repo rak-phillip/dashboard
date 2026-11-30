@@ -150,4 +150,67 @@ describe('a2uiSurface', () => {
 
     expect(dispose).toHaveBeenCalledWith();
   });
+
+  it('moves focus to the surface when an update removes the focused element', async() => {
+    const { wrapper, session } = await renderForm(container);
+
+    (byId(wrapper, 'port').find('input').element as HTMLInputElement).focus();
+    session.process(updateComponents([{
+      id: 'root', component: 'Column', children: ['title', 'echo']
+    }]));
+    await nextTick();
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(wrapper.find('.a2ui-surface').element);
+  });
+
+  it('leaves focus alone when the focused element survives an update', async() => {
+    const { wrapper, session } = await renderForm(container);
+    const input = byId(wrapper, 'port').find('input').element as HTMLInputElement;
+
+    input.focus();
+    session.process(updateComponents([{
+      id: 'root', component: 'Column', children: ['port', 'title']
+    }]));
+    await nextTick();
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('moves focus to the surface when an update disables the focused button', async() => {
+    const { wrapper, session } = await renderForm(container);
+
+    (byId(wrapper, 'submit').element as HTMLButtonElement).focus();
+    session.process(updateComponents([{
+      id:        'submit',
+      component: 'Button',
+      child:     'submit_label',
+      action:    { event: { name: 'submit' } },
+      '@checks': [{ condition: { '@call': 'required', args: { value: { '@path': '/missing' } } }, message: 'Not yet' }],
+    }]));
+    await nextTick();
+    await Promise.resolve();
+
+    expect({
+      disabled: (byId(wrapper, 'submit').element as HTMLButtonElement).disabled,
+      focused:  document.activeElement === wrapper.find('.a2ui-surface').element,
+    }).toStrictEqual({ disabled: true, focused: true });
+  });
+
+  it('does not pull focus back after the user points elsewhere', async() => {
+    const { wrapper, session } = await renderForm(container);
+    const input = byId(wrapper, 'port').find('input').element as HTMLInputElement;
+
+    input.focus();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    input.blur();
+    session.process(updateComponents([{
+      id: 'root', component: 'Column', children: ['title', 'echo']
+    }]));
+    await nextTick();
+    await Promise.resolve();
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });
