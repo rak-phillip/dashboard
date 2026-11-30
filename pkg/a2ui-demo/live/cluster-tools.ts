@@ -17,6 +17,23 @@ export const WORKLOAD_TYPES: Record<string, string> = {
 const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const SELECTOR = /^[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*(\s*,\s*[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*)*$/;
 const MAX_PODS = 20;
+
+/**
+ * Matches pods against an equality-based label selector in the browser. Steve
+ * ignores `labelSelector` and returns every pod in the namespace, which once
+ * made the model report label overlaps that did not exist.
+ */
+export function matchesSelector(labels: Record<string, string> | undefined, selector: string): boolean {
+  return selector.split(',').map((term) => term.trim()).filter(Boolean).every((term) => {
+    const [, key, op, value = ''] = /^([^!=\s]+)\s*(!=|==|=)\s*(.*)$/.exec(term) ?? [];
+
+    if (!key) {
+      return false;
+    }
+
+    return op === '!=' ? labels?.[key] !== value : labels?.[key] === value;
+  });
+}
 const MAX_EVENTS = 30;
 const MAX_MESSAGE = 300;
 
@@ -132,7 +149,9 @@ export function createClusterTools(get: ClusterGet, namespace: string) {
         throw new Error('labelSelector must look like "key=value" (comma-separated)');
       }
 
-      return trimPods((await get('pod', `${ namespace }?labelSelector=${ encodeURIComponent(selector) }`)).data ?? []);
+      const pods: Json[] = (await get('pod', namespace)).data ?? [];
+
+      return trimPods(pods.filter((pod) => matchesSelector(pod.metadata?.labels, selector)));
     },
     async list_events(input) {
       return trimEvents((await get('event', namespace)).data ?? [], String(input.objectNamePrefix ?? ''));

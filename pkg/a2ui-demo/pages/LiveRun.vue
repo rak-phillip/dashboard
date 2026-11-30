@@ -10,6 +10,7 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { dashboardVueCatalog, rancherVueCatalog } from '../rancher-catalog';
 import { createClusterTools, reviewCopy, type ClusterGet } from '../live/cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
+import { applyRenderBatch } from '../live/render-batch';
 import { planReadinessPatch, type ReadinessPatchPlan } from '../replay/readiness-patch';
 import EventLog from './EventLog.vue';
 import PatchReviewModal from './PatchReviewModal.vue';
@@ -106,7 +107,7 @@ const live = useLiveDiagnosis({
   namespace:    () => namespace.value,
   capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),
   runTool:      (name, input) => tools.value.run(name, input),
-  render:       (messages) => session.process(messages),
+  render:       (messages) => applyRenderBatch(session, messages),
   onEvent:      record,
 });
 

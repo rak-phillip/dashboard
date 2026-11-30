@@ -1,5 +1,5 @@
 import {
-  createClusterTools, reviewCopy, trimEvents, trimPods, trimWorkload
+  createClusterTools, matchesSelector, reviewCopy, trimEvents, trimPods, trimWorkload
 } from '../cluster-tools';
 
 const DEPLOYMENT = {
@@ -146,12 +146,15 @@ describe('createClusterTools', () => {
     expect(get).toHaveBeenCalledWith('apps.deployment', 'a2ui-demo/checkout');
   });
 
-  it('passes the label selector encoded and namespaced', async() => {
-    const { get, tools } = setup();
+  it('lists pods in its namespace and applies the selector itself', async() => {
+    const pod = (name: string, labels: Record<string, string>) => ({
+      metadata: { name, labels }, spec: { containers: [] }, status: {}
+    });
+    const get = jest.fn(async() => ({ data: [pod('checkout-a', { app: 'checkout' }), pod('inventory-a', { app: 'inventory', tier: 'web' })] }));
+    const tools = createClusterTools(get, 'a2ui-demo');
+    const result = await tools.run('list_pods', { labelSelector: 'app=inventory' });
 
-    await tools.run('list_pods', { labelSelector: 'app=checkout' });
-
-    expect(get).toHaveBeenCalledWith('pod', 'a2ui-demo?labelSelector=app%3Dcheckout');
+    expect({ path: get.mock.calls[0], pods: result.ok ? (result.data as { name: string }[]).map((p) => p.name) : result.error }).toStrictEqual({ path: ['pod', 'a2ui-demo'], pods: ['inventory-a'] });
   });
 
   it.each([
@@ -175,5 +178,27 @@ describe('createClusterTools', () => {
     const tools = createClusterTools(jest.fn().mockRejectedValue({ _status: 404, _statusText: 'Not Found' }), 'a2ui-demo');
 
     expect(await tools.run('get_workload', { kind: 'Deployment', name: 'missing' })).toStrictEqual({ ok: false, error: '404 Not Found' });
+  });
+});
+
+describe('matchesSelector', () => {
+  const labels = { app: 'inventory', tier: 'web' };
+
+  it.each([
+    ['app=inventory', true],
+    ['app==inventory', true],
+    ['app=checkout', false],
+    ['app=inventory,tier=web', true],
+    ['app=inventory, tier=db', false],
+    ['tier!=db', true],
+    ['tier!=web', false],
+    ['missing=', false],
+    ['missing!=x', true],
+  ])('%s → %p', (selector, expected) => {
+    expect(matchesSelector(labels, selector)).toBe(expected);
+  });
+
+  it('matches nothing for pods without labels unless the term is a negation', () => {
+    expect([matchesSelector(undefined, 'app=x'), matchesSelector(undefined, 'app!=x')]).toStrictEqual([false, true]);
   });
 });
