@@ -23,9 +23,29 @@ function unwrap(value: unknown): unknown {
 }
 
 /**
+ * Unwraps bindings nested in arrays and plain objects, such as `Tabs.tabs[].title`
+ * or `ChoicePicker.options[].label`. Child nodes, functions and other class
+ * instances are left as they are.
+ */
+function unwrapDeep(value: unknown): unknown {
+  if (value instanceof ResolvedBinding) {
+    return unwrapDeep(value.value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(unwrapDeep);
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unwrapDeep(item)]));
+  }
+
+  return value;
+}
+
+/**
  * Converts a node's resolved props into what a Vue catalog component receives:
  *
- * - bindings become plain values; writable bindings also get an
+ * - bindings become plain values, also when nested in arrays or objects;
+ *   top-level writable bindings also get an
  *   `onUpdate:<prop>` handler, so components can emit `update:<prop>`
  * - actions stay functions; components call them synchronously in the event
  *   handler so user-activation-gated functions keep working
@@ -56,7 +76,7 @@ export function toVueNodeProps(resolved: NodeProps): VueNodeProps {
     }
 
     if (value instanceof ResolvedBinding) {
-      out.props[key] = value.value;
+      out.props[key] = unwrapDeep(value.value);
 
       if (isWritable(value)) {
         out.listeners[`onUpdate:${ key }`] = value.set as (value: unknown) => void;
@@ -64,7 +84,7 @@ export function toVueNodeProps(resolved: NodeProps): VueNodeProps {
       continue;
     }
 
-    out.props[key] = value;
+    out.props[key] = unwrapDeep(value);
   }
 
   return out;

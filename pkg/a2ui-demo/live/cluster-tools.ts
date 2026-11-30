@@ -140,12 +140,55 @@ export function reviewCopy(raw: Json) {
   };
 }
 
+const MAX_LOG_LINES = 60;
+const MAX_LOG_LINE = 300;
+
+/** Secret-shaped substrings replaced before log lines can reach the model. */
+const LOG_REDACTIONS: [RegExp, string][] = [
+  [/(authorization:\s*(?:bearer|basic)\s+)\S+/gi, '$1[REDACTED]'],
+  [/\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, '$1$2[REDACTED]'],
+  [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '[REDACTED_JWT]'],
+  [/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]'],
+  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, '$1[REDACTED]@'],
+];
+
+/**
+ * Keeps the last log lines, shortens long ones, and redacts secret-shaped
+ * values. Logs are untrusted text: the system prompt tells the model never to
+ * follow instructions found in them.
+ */
+export function redactLogs(text: string) {
+  const all = text.replace(/\r/g, '').split('\n').filter((line, i, lines) => line !== '' || i < lines.length - 1);
+  const tail = all.slice(-MAX_LOG_LINES);
+  let redactions = 0;
+  const lines = tail.map((line) => {
+    let out = line;
+
+    for (const [pattern, replacement] of LOG_REDACTIONS) {
+      out = out.replace(pattern, (...args) => {
+        redactions++;
+
+        return replacement.replace(/\$(\d)/g, (_m, n) => args[Number(n)] ?? '');
+      });
+    }
+
+    return out.length > MAX_LOG_LINE ? `${ out.slice(0, MAX_LOG_LINE) }…` : out;
+  });
+
+  return {
+    lines, omittedLines: all.length - tail.length, redactions
+  };
+}
+
 export type ToolResult = { ok: true; data: unknown } | { ok: false; error: string };
 
 /** What the tools need from Dashboard: a GET with the user's session. */
 export type ClusterGet = (type: string, path: string) => Promise<Json>;
 
-export function createClusterTools(get: ClusterGet, namespace: string) {
+/** Reads a container's log tail as text with the user's session. */
+export type ClusterLogs = (namespace: string, pod: string, options: { container?: string; previous: boolean; tailLines: number }) => Promise<string>;
+
+export function createClusterTools(get: ClusterGet, namespace: string, logs?: ClusterLogs) {
   async function getWorkloadRaw(kind: string, name: string) {
     const type = WORKLOAD_TYPES[kind];
 
@@ -187,6 +230,28 @@ export function createClusterTools(get: ClusterGet, namespace: string) {
     },
     async list_events(input) {
       return trimEvents((await get('event', namespace)).data ?? [], String(input.objectNamePrefix ?? ''));
+    },
+    async get_pod_logs(input) {
+      const pod = String(input.pod ?? '');
+      const container = String(input.container ?? '');
+
+      if (!logs) {
+        throw new Error('logs are not available in this view');
+      }
+      if (!NAME.test(pod)) {
+        throw new Error('pod is not a valid Kubernetes name');
+      }
+      if (container && !NAME.test(container)) {
+        throw new Error('container is not a valid name');
+      }
+
+      const text = await logs(namespace, pod, {
+        container: container || undefined, previous: input.previous === true, tailLines: MAX_LOG_LINES
+      });
+
+      return {
+        pod, container: container || undefined, previous: input.previous === true, ...redactLogs(text)
+      };
     },
   };
 

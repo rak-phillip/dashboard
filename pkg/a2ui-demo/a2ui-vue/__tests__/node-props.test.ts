@@ -61,3 +61,18 @@ describe('toVueNodeProps', () => {
     expect(toVueNodeProps({ accessibility: { role: 'button' } }).aria).toStrictEqual({});
   });
 });
+
+describe('toVueNodeProps nested values', () => {
+  it('unwraps bindings nested in arrays and objects, such as tab titles', () => {
+    const child = { componentId: 'a' };
+
+    expect(toVueNodeProps({ tabs: [{ title: new ResolvedBinding('Overview'), child }, { title: new WritableBinding('Logs', jest.fn(), '/t'), child }] }).props).toStrictEqual({ tabs: [{ title: 'Overview', child }, { title: 'Logs', child }] });
+  });
+
+  it('leaves functions and class instances alone', () => {
+    const action = jest.fn();
+    const date = new Date(0);
+
+    expect(toVueNodeProps({ items: [{ action, date }] }).props).toStrictEqual({ items: [{ action, date }] });
+  });
+});

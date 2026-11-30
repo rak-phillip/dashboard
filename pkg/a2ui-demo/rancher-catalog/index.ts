@@ -3,9 +3,12 @@ import { defineVueCatalog } from '../a2ui-vue';
 import { basicSchemaCatalog, basicVueCatalog } from '../a2ui-vue/basic';
 import Button from './Button.vue';
 import Card from './Card.vue';
+import ChoicePicker from './ChoicePicker.vue';
+import CodeBlock from './CodeBlock.vue';
 import Divider from './Divider.vue';
 import ResourceSummary from './ResourceSummary.vue';
 import TextField from './TextField.vue';
+import Tabs from './Tabs.vue';
 import dashboardCatalogDocument from './dashboard-catalog.json';
 
 /**
@@ -17,7 +20,9 @@ export const rancherVueCatalog = defineVueCatalog(basicSchemaCatalog, {
   ...basicVueCatalog.components,
   Button,
   Card,
+  ChoicePicker,
   Divider,
+  Tabs,
   TextField,
 });
 
@@ -30,7 +35,7 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
-export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, { ResourceSummary });
+export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, { ResourceSummary, CodeBlock });
 
 export {
   LIVE_RESOURCE_KEY, provideLiveResourceStatus, resourceRefKey, useLiveResourceStatus,

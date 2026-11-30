@@ -7,13 +7,58 @@
       "type": "object",
       "description": "One Kubernetes workload: its kind, namespace and name, a readiness badge, and a link to its page in Dashboard. Dashboard builds the link; do not supply URLs.",
       "properties": {
-        "kind": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Resource kind, such as Deployment, StatefulSet, DaemonSet or Pod." },
-        "namespace": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Namespace of the resource." },
-        "name": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Name of the resource." },
-        "ready": { "$ref": "common_types.json#/$defs/DynamicNumber", "description": "Number of ready replicas." },
-        "desired": { "$ref": "common_types.json#/$defs/DynamicNumber", "description": "Number of desired replicas." }
+        "kind": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Resource kind, such as Deployment, StatefulSet, DaemonSet or Pod."
+        },
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Namespace of the resource."
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Name of the resource."
+        },
+        "ready": {
+          "$ref": "common_types.json#/$defs/DynamicNumber",
+          "description": "Number of ready replicas."
+        },
+        "desired": {
+          "$ref": "common_types.json#/$defs/DynamicNumber",
+          "description": "Number of desired replicas."
+        }
       },
-      "required": ["kind", "namespace", "name"]
+      "required": [
+        "kind",
+        "namespace",
+        "name"
+      ]
+    },
+    "CodeBlock": {
+      "type": "object",
+      "description": "A read-only block of text with line numbers, for container log excerpts (from get_pod_logs) or short YAML/JSON snippets. Put the text in the data model and bind content to it. Never put secrets in it; logs from get_pod_logs are already redacted.",
+      "properties": {
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Short caption, for example \"checkout-7c9d\u2026 (last 60 lines)\"."
+        },
+        "content": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The text, with lines separated by \\n."
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "text",
+            "yaml",
+            "json"
+          ],
+          "description": "Syntax highlighting. Use text for logs."
+        }
+      },
+      "required": [
+        "content"
+      ]
     }
   }
 }

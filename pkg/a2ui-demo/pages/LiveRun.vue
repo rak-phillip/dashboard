@@ -12,7 +12,7 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import {
   dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog, resourceRefKey, type LiveResourceStatus
 } from '../rancher-catalog';
-import { createClusterTools, reviewCopy, type ClusterGet } from '../live/cluster-tools';
+import { createClusterTools, reviewCopy, type ClusterGet, type ClusterLogs } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
 import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
@@ -80,7 +80,35 @@ const patch: ClusterPatch = (type, path, operations) => {
     data:    operations,
   });
 };
-const tools = computed(() => createClusterTools(get, namespace.value));
+// Container log tail as text through the Kubernetes API proxy, with the user's session.
+const logs: ClusterLogs = async(ns, pod, { container, previous, tailLines }) => {
+  const query = new URLSearchParams({ tailLines: String(tailLines), previous: String(previous) });
+
+  if (container) {
+    query.set('container', container);
+  }
+  try {
+    const res = await store.dispatch('cluster/request', {
+      url:          `/k8s/clusters/${ store.getters['clusterId'] }/api/v1/namespaces/${ ns }/pods/${ pod }/log?${ query }`,
+      responseType: 'text',
+    });
+
+    return String(res?.data ?? '');
+  } catch (e) {
+    // With responseType text the store wraps the Kubernetes Status JSON as a string in `data`.
+    const failure = e as { data?: unknown; _status?: number; _statusText?: string };
+    let message: string | undefined;
+
+    try {
+      message = typeof failure?.data === 'string' ? JSON.parse(failure.data)?.message : undefined;
+    } catch {
+      message = typeof failure?.data === 'string' ? failure.data.slice(0, 300) : undefined;
+    }
+
+    throw new Error(message ?? `${ failure?._status ?? '' } ${ failure?._statusText ?? 'log request failed' }`.trim());
+  }
+};
+const tools = computed(() => createClusterTools(get, namespace.value, logs));
 
 async function refreshNamespacePods(ns: string) {
   try {

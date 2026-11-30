@@ -1,5 +1,5 @@
 import {
-  createClusterTools, matchesSelector, reviewCopy, trimEvents, trimPods, trimWorkload
+  createClusterTools, matchesSelector, redactLogs, reviewCopy, trimEvents, trimPods, trimWorkload
 } from '../cluster-tools';
 
 const DEPLOYMENT = {
@@ -237,5 +237,85 @@ describe('matchesSelector', () => {
 
   it('matches nothing for pods without labels unless the term is a negation', () => {
     expect([matchesSelector(undefined, 'app=x'), matchesSelector(undefined, 'app!=x')]).toStrictEqual([false, true]);
+  });
+});
+
+describe('redactLogs', () => {
+  it.each([
+    ['a bearer header', 'GET / Authorization: Bearer abc.def-123', 'GET / Authorization: Bearer [REDACTED]'],
+    ['a password assignment', 'connecting with password=hunter2 to db', 'connecting with password=[REDACTED] to db'],
+    ['a quoted JSON token', '{"token": "s3cr3t", "user": "x"}', '{"token": "[REDACTED]", "user": "x"}'],
+    ['an API key', 'API_KEY: abcd1234', 'API_KEY: [REDACTED]'],
+    ['a JWT', 'session eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlMTIz ok', 'session [REDACTED_JWT] ok'],
+    ['an AWS access key', 'key AKIAABCDEFGHIJKLMNOP used', 'key [REDACTED_AWS_KEY] used'],
+    ['credentials in a URL', 'dial postgres://app:pa55@db:5432/x', 'dial postgres://[REDACTED]@db:5432/x'],
+  ])('redacts %s', (_label, line, expected) => {
+    expect(redactLogs(line).lines).toStrictEqual([expected]);
+  });
+
+  it('leaves ordinary lines alone', () => {
+    expect(redactLogs('2026/11/30 [notice] start worker process 33\nlistening on :8080')).toStrictEqual({
+      lines: ['2026/11/30 [notice] start worker process 33', 'listening on :8080'], omittedLines: 0, redactions: 0
+    });
+  });
+
+  it('keeps the last 60 lines and reports how many were left out', () => {
+    const text = Array.from({ length: 75 }, (_, i) => `line ${ i }`).join('\n');
+    const result = redactLogs(`${ text }\n`);
+
+    expect({
+      first: result.lines[0], count: result.lines.length, omitted: result.omittedLines
+    }).toStrictEqual({
+      first: 'line 15', count: 60, omitted: 15
+    });
+  });
+
+  it('shortens very long lines', () => {
+    expect(redactLogs('x'.repeat(500)).lines[0]).toHaveLength(301);
+  });
+});
+
+describe('get_pod_logs', () => {
+  it('reads the tail of a pod in its namespace and redacts it', async() => {
+    const logs = jest.fn().mockResolvedValue('boot\npassword=hunter2\n');
+    const tools = createClusterTools(jest.fn(), 'a2ui-demo', logs);
+
+    expect(await tools.run('get_pod_logs', {
+      pod: 'checkout-abc', container: '', previous: true
+    })).toStrictEqual({
+      ok:   true,
+      data: {
+        pod: 'checkout-abc', container: undefined, previous: true, lines: ['boot', 'password=[REDACTED]'], omittedLines: 0, redactions: 1
+      },
+    });
+    expect(logs).toHaveBeenCalledWith('a2ui-demo', 'checkout-abc', {
+      container: undefined, previous: true, tailLines: 60
+    });
+  });
+
+  it.each([
+    ['a path in the pod name', {
+      pod: '../kube-system/x', container: '', previous: false
+    }, /pod is not a valid/],
+    ['a bad container name', {
+      pod: 'p', container: 'a b', previous: false
+    }, /container is not a valid/],
+  ])('rejects %s without reading logs', async(_label, input, message) => {
+    const logs = jest.fn();
+    const result = await createClusterTools(jest.fn(), 'a2ui-demo', logs).run('get_pod_logs', input);
+
+    expect({
+      ok: result.ok, matches: !result.ok && message.test(result.error), called: logs.mock.calls.length
+    }).toStrictEqual({
+      ok: false, matches: true, called: 0
+    });
+  });
+
+  it('passes Kubernetes errors through, such as a container that never started', async() => {
+    const logs = jest.fn().mockRejectedValue({ message: 'container "inventory" is waiting to start: trying and failing to pull image', _status: 400 });
+
+    expect(await createClusterTools(jest.fn(), 'a2ui-demo', logs).run('get_pod_logs', {
+      pod: 'inventory-x', container: '', previous: false
+    })).toStrictEqual({ ok: false, error: 'container "inventory" is waiting to start: trying and failing to pull image' });
   });
 });
