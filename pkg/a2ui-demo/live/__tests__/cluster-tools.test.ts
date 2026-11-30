@@ -157,6 +157,43 @@ describe('createClusterTools', () => {
     expect({ path: get.mock.calls[0], pods: result.ok ? (result.data as { name: string }[]).map((p) => p.name) : result.error }).toStrictEqual({ path: ['pod', 'a2ui-demo'], pods: ['inventory-a'] });
   });
 
+  it('lists all pods in its namespace when labelSelector is empty', async() => {
+    const pod = (name: string) => ({
+      metadata: { name, labels: {} }, spec: { containers: [] }, status: {}
+    });
+    const get = jest.fn(async() => ({ data: [pod('checkout-a'), pod('inventory-a')] }));
+    const tools = createClusterTools(get, 'a2ui-demo');
+    const result = await tools.run('list_pods', { labelSelector: '' });
+
+    expect(result.ok ? (result.data as { name: string }[]).map((p) => p.name) : result.error).toStrictEqual(['checkout-a', 'inventory-a']);
+  });
+
+  it('lists Deployments, StatefulSets and DaemonSets in its namespace without leaking secrets', async() => {
+    const get = jest.fn(async(type: string) => ({ data: type === 'apps.deployment' ? [DEPLOYMENT] : [] }));
+    const tools = createClusterTools(get, 'a2ui-demo');
+    const result = await tools.run('list_workloads', {});
+
+    expect(get).toHaveBeenCalledWith('apps.deployment', 'a2ui-demo');
+    expect(get).toHaveBeenCalledWith('apps.statefulset', 'a2ui-demo');
+    expect(get).toHaveBeenCalledWith('apps.daemonset', 'a2ui-demo');
+    expect(result).toStrictEqual({
+      ok:   true,
+      data: [{
+        kind:      'Deployment',
+        name:      'checkout',
+        namespace: 'a2ui-demo',
+        replicas:  {
+          desired: 3, ready: 0, updated: 3, available: 0
+        },
+        healthy:    false,
+        conditions: [{
+          type: 'Available', status: 'False', reason: 'MinimumReplicasUnavailable', message: 'no'
+        }],
+      }],
+    });
+    expect(JSON.stringify(result)).not.toContain('hunter2');
+  });
+
   it.each([
     ['an unknown kind', 'get_workload', { kind: 'Secret', name: 'x' }, /kind must be one of/],
     ['a path in the name', 'get_workload', { kind: 'Deployment', name: '../kube-system/x' }, /not a valid Kubernetes name/],

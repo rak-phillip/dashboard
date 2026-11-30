@@ -62,6 +62,9 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
   const maxSteps = options.maxSteps ?? 8;
   const state = ref<LiveState>('idle');
   const failure = ref<LiveFailure>();
+  const turnCount = ref(0);
+  let conversationId: string | undefined;
+  const messages: ConversationMessage[] = [];
   let cancelled = false;
 
   const emit = (event: LiveEvent) => options.onEvent?.(event);
@@ -111,12 +114,19 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
     };
   }
 
-  async function ask(question: string) {
+  async function runTurn(userMessage: string) {
+    if (state.value === 'thinking' || state.value === 'tools') {
+      return;
+    }
+
     cancelled = false;
     failure.value = undefined;
-    const conversationId = newConversationId();
+    conversationId ??= newConversationId();
     const namespace = options.namespace();
-    const messages: ConversationMessage[] = [{ role: 'user', content: question }];
+
+    turnCount.value++;
+    messages.push({ role: 'user', content: userMessage });
+    const startLength = messages.length - 1;
 
     for (let step = 1; step <= maxSteps; step++) {
       state.value = 'thinking';
@@ -131,6 +141,10 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
           }),
         });
       } catch (e) {
+        if (messages.length === startLength + 1) {
+          messages.pop();
+        }
+
         return fail({ kind: 'network', message: `Could not reach the relay at ${ options.relayUrl } (${ e instanceof Error ? e.message : String(e) }). Check that it is running and that its allowed origins include this page (${ globalThis.location?.origin ?? 'unknown' }).` });
       }
 
@@ -141,6 +155,10 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
       const body = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (messages.length === startLength + 1) {
+          messages.pop();
+        }
+
         return fail({ kind: body?.error?.kind ?? 'relay', message: body?.error?.message ?? `HTTP ${ response.status }` });
       }
 
@@ -186,11 +204,19 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
     fail({ kind: 'limit', message: `Stopped after ${ maxSteps } model steps without a final answer.` });
   }
 
+  function ask(question: string) {
+    return runTurn(question);
+  }
+
+  function sendAction(action: { name: string; context?: Record<string, unknown> }) {
+    return runTurn(`The user triggered UI action "${ action.name }" with context: ${ JSON.stringify(action.context ?? {}) }. Investigate if needed and update the surface.`);
+  }
+
   onScopeDispose(() => {
     cancelled = true;
   });
 
   return {
-    state: readonly(state), failure: readonly(failure), ask
+    state: readonly(state), failure: readonly(failure), turnCount: readonly(turnCount), ask, sendAction
   };
 }

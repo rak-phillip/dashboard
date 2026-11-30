@@ -56,10 +56,21 @@ a2uiDemo:
     notice: 'Live mode: Claude (Opus 5.5 on Vertex AI) investigates this namespace read-only with your permissions. Workload specs, pod states and events from the namespace are sent to the model, without environment variables or annotations. Applying a fix only runs after you review and confirm the live diff. Use disposable clusters only.'
     namespace: Namespace
     question: Question
-    defaultQuestion: "Why isn't the checkout Deployment becoming ready?"
+    followUp: Follow-up
+    followUpPlaceholder: Ask a follow-up question or click a button below…
+    defaultQuestion: "What's unhealthy in this namespace?"
     ask: Ask
+    send: Send
+    startersLabel: Example questions
+    prompts:
+      triage: "What's unhealthy in this namespace?"
+      checkout: "Why isn't the checkout Deployment becoming ready?"
+      inventory: "Why isn't the inventory Deployment starting?"
     thinking: Claude is thinking…
     tools: Reading the namespace (read-only)…
+    loadingOverview: Loading namespace overview…
+    investigatingTarget: 'Investigating {name}…'
+    runningAction: 'Running {action}…'
     done: Answer complete
     step: 'Step {step}: {calls} · {input} in ({cached} cached), {output} out'
     rendered: 'Rendered {count} A2UI message(s)'

@@ -152,4 +152,46 @@ describe('useLiveDiagnosis', () => {
 
     expect({ steps: requests.length, failure: live.failure.value }).toStrictEqual({ steps: 4, failure: { kind: 'limit', message: 'Stopped after 4 model steps without a final answer.' } });
   });
+
+  it('preserves conversationId and message history across sendAction and follow-up turns', async() => {
+    const { live, requests } = setup([
+      step([{ type: 'text', text: 'Overview rendered.' }], 'end_turn'),
+      step([{ type: 'text', text: 'Investigating checkout.' }], 'end_turn'),
+    ]);
+
+    await live.ask("What's unhealthy?");
+    await live.sendAction({ name: 'investigate_workload', context: { kind: 'Deployment', name: 'checkout' } });
+
+    expect({
+      sameConversation: requests[0].conversationId === requests[1].conversationId,
+      turnCount:        live.turnCount.value,
+      secondTurnRoles:  requests[1].messages.map((m: any) => m.role),
+      actionMentioned:  String(requests[1].messages[2].content).includes('investigate_workload'),
+    }).toStrictEqual({
+      sameConversation: true,
+      turnCount:        2,
+      secondTurnRoles:  ['user', 'assistant', 'user'],
+      actionMentioned:  true,
+    });
+  });
+
+  it('pops the unsent user message on network failure so the next turn still alternates roles', async() => {
+    const { live, requests } = setup([
+      new TypeError('Failed to fetch'),
+      step([{ type: 'text', text: 'Recovered.' }], 'end_turn'),
+    ]);
+
+    await live.ask('First try');
+    await live.ask('Retry');
+
+    expect({
+      state: live.state.value,
+      roles: requests[1].messages.map((m: any) => m.role),
+      text:  requests[1].messages[0].content,
+    }).toStrictEqual({
+      state: 'done',
+      roles: ['user'],
+      text:  'Retry',
+    });
+  });
 });

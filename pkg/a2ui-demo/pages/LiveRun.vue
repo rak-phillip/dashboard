@@ -32,9 +32,14 @@ const review = shallowRef<ReadinessPatchPlan>();
 const reviewOpen = ref(false);
 const applying = ref(false);
 const applyError = ref<string>();
-const patchApplied = ref(false);
+const appliedTargets = ref<string[]>([]);
+const activeAction = ref<string>();
 const surfaces = ref<HTMLElement>();
 let lastRolloutKey = '';
+
+const targetKey = (kind: string, ns: string, name: string) => `${ kind }/${ ns }/${ name }`;
+const isTargetApplied = (kind: string, ns: string, name: string) => appliedTargets.value.includes(targetKey(kind, ns, name));
+const hasAppliedPatch = computed(() => appliedTargets.value.length > 0);
 
 // GET with the user's own Dashboard session; tools never see a token.
 const get: ClusterGet = (type, path) => {
@@ -76,18 +81,20 @@ const rollout = useRolloutTracker({
 });
 
 async function openReview(action: ActionPayload) {
-  if (patchApplied.value) {
+  const context = (action.context ?? {}) as Record<string, unknown>;
+  const kind = String(context.kind ?? 'Deployment');
+  const name = String(context.name ?? '');
+
+  if (isTargetApplied(kind, namespace.value, name)) {
     log.value.push({ kind: 'review', summary: t('a2uiDemo.log.duplicate', {}, true) });
 
     return;
   }
 
-  const context = (action.context ?? {}) as Record<string, unknown>;
-
   applyError.value = undefined;
 
   try {
-    const raw = await tools.value.getWorkloadRaw(String(context.kind ?? 'Deployment'), String(context.name ?? ''));
+    const raw = await tools.value.getWorkloadRaw(kind, name);
 
     review.value = planReadinessPatch(context, reviewCopy(raw), raw?.metadata?.resourceVersion);
   } catch (e) {
@@ -102,11 +109,15 @@ async function openReview(action: ActionPayload) {
 }
 
 async function confirmPatch() {
-  if (!review.value?.ok || applying.value || patchApplied.value) {
+  if (!review.value?.ok || applying.value) {
     return;
   }
 
   const plan = review.value;
+
+  if (isTargetApplied(plan.target.kind, plan.target.namespace, plan.target.name)) {
+    return;
+  }
 
   applying.value = true;
   applyError.value = undefined;
@@ -126,7 +137,7 @@ async function confirmPatch() {
     return;
   }
 
-  patchApplied.value = true;
+  appliedTargets.value = [...appliedTargets.value, targetKey(plan.target.kind, plan.target.namespace, plan.target.name)];
   reviewOpen.value = false;
   lastRolloutKey = '';
   log.value.push({
@@ -153,8 +164,19 @@ const session = useA2uiSession({
     if (action.name === 'review_patch') {
       openReview(action);
     } else {
+      const ctx = (action.context ?? {}) as Record<string, unknown>;
+      const targetName = typeof ctx.name === 'string' && ctx.name ? ctx.name : undefined;
+
+      activeAction.value = action.name === 'show_overview' ? t('a2uiDemo.live.loadingOverview', {}, true) : targetName ? t('a2uiDemo.live.investigatingTarget', { name: targetName }, true) : t('a2uiDemo.live.runningAction', { action: action.name }, true);
       log.value.push({
-        kind: 'out', summary: action.name, details: [JSON.stringify(action.context ?? {}, null, 2)]
+        kind: 'out', summary: action.name, details: [JSON.stringify(ctx, null, 2)]
+      });
+      rollout.stop();
+      live.sendAction({
+        name:    action.name,
+        context: ctx,
+      }).finally(() => {
+        activeAction.value = undefined;
       });
     }
   },
@@ -204,7 +226,12 @@ const live = useLiveDiagnosis({
 });
 
 const busy = computed(() => live.state.value === 'thinking' || live.state.value === 'tools');
-const asked = computed(() => live.state.value !== 'idle');
+const started = computed(() => live.turnCount.value > 0);
+const starterPrompts = computed(() => [
+  t('a2uiDemo.live.prompts.triage', {}, true),
+  t('a2uiDemo.live.prompts.checkout', {}, true),
+  t('a2uiDemo.live.prompts.inventory', {}, true),
+]);
 
 const rolloutPercent = computed(() => {
   const s = rollout.status.value;
@@ -239,9 +266,9 @@ const status = computed(() => {
   }
   switch (live.state.value) {
   case 'thinking':
-    return t('a2uiDemo.live.thinking');
+    return activeAction.value ? `${ activeAction.value } (${ t('a2uiDemo.live.thinking') })` : t('a2uiDemo.live.thinking');
   case 'tools':
-    return t('a2uiDemo.live.tools');
+    return activeAction.value ? `${ activeAction.value } (${ t('a2uiDemo.live.tools') })` : t('a2uiDemo.live.tools');
   case 'done':
     return t('a2uiDemo.live.done');
   case 'failed':
@@ -251,8 +278,15 @@ const status = computed(() => {
   }
 });
 
-async function ask() {
-  const asking = live.ask(question.value);
+async function ask(override?: string) {
+  const prompt = (override ?? question.value).trim();
+
+  if (!prompt || busy.value) {
+    return;
+  }
+
+  question.value = '';
+  const asking = live.ask(prompt);
 
   await nextTick();
   surfaces.value?.focus();
@@ -270,29 +304,30 @@ async function ask() {
 
     <form
       class="ask"
-      @submit.prevent="ask"
+      @submit.prevent="ask()"
     >
       <LabeledInput
         v-model:value="namespace"
         class="namespace"
         :label="t('a2uiDemo.live.namespace')"
-        :mode="asked ? 'view' : 'edit'"
+        :mode="started ? 'view' : 'edit'"
         :require-dirty="false"
       />
       <LabeledInput
         v-model:value="question"
         class="question"
-        :label="t('a2uiDemo.live.question')"
-        :mode="asked ? 'view' : 'edit'"
+        :label="t(started ? 'a2uiDemo.live.followUp' : 'a2uiDemo.live.question')"
+        :placeholder="started ? t('a2uiDemo.live.followUpPlaceholder', {}, true) : undefined"
+        :disabled="busy"
         :require-dirty="false"
       />
       <RcButton
         variant="primary"
         type="submit"
-        :disabled="asked || !question.trim()"
+        :disabled="busy || !question.trim()"
         data-testid="a2ui-live-ask"
       >
-        {{ t('a2uiDemo.live.ask') }}
+        {{ t(started ? 'a2uiDemo.live.send' : 'a2uiDemo.live.ask') }}
       </RcButton>
       <RcButton
         variant="secondary"
@@ -304,8 +339,27 @@ async function ask() {
         {{ t('a2uiDemo.page.reset') }}
       </RcButton>
     </form>
+    <div
+      v-if="!started"
+      class="starters"
+      role="group"
+      :aria-label="t('a2uiDemo.live.startersLabel')"
+    >
+      <RcButton
+        v-for="prompt in starterPrompts"
+        :key="prompt"
+        variant="secondary"
+        size="small"
+        type="button"
+        :disabled="busy"
+        @click="ask(prompt)"
+      >
+        {{ prompt }}
+      </RcButton>
+    </div>
     <p
       class="status"
+      :class="{ 'sr-only': busy }"
       aria-live="polite"
       data-testid="a2ui-live-status"
     >
@@ -316,11 +370,24 @@ async function ask() {
       <div
         ref="surfaces"
         class="surfaces"
+        :class="{ 'is-busy': busy }"
         tabindex="-1"
         role="region"
         :aria-label="t('a2uiDemo.page.surfacesLabel', {}, true)"
         :aria-busy="busy"
+        :inert="busy || undefined"
       >
+        <div
+          v-if="busy"
+          class="busy-indicator"
+          role="progressbar"
+          :aria-label="status"
+        >
+          <span class="busy-label">{{ status }}</span>
+          <div class="busy-track">
+            <div class="busy-bar" />
+          </div>
+        </div>
         <RcSection
           v-if="rollout.state.value !== 'idle'"
           class="rollout-card"
@@ -368,9 +435,9 @@ async function ask() {
             {{ status }}
           </p>
         </RcSection>
-        <div :class="{ 'diagnosis-snapshot': patchApplied }">
+        <div :class="{ 'diagnosis-snapshot': hasAppliedPatch && rollout.state.value !== 'idle' }">
           <p
-            v-if="patchApplied"
+            v-if="hasAppliedPatch && rollout.state.value !== 'idle'"
             class="snapshot-label"
           >
             {{ t('a2uiDemo.live.preFixSnapshot') }}
@@ -420,7 +487,26 @@ async function ask() {
 
 .status {
   min-height: 1.5em;
-  margin: 8px 0 16px;
+  margin: 8px 0 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .surfaces:focus-visible {
@@ -428,10 +514,69 @@ async function ask() {
   outline-offset: 4px;
 }
 
+.surfaces.is-busy {
+  cursor: progress;
+}
+
+.surfaces.is-busy > :not(.busy-indicator) {
+  opacity: 0.45;
+  transition: opacity 150ms ease;
+}
+
+.busy-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--box-bg);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+}
+
+.busy-label {
+  font-weight: 600;
+}
+
+.busy-track {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 2px;
+}
+
+.busy-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--primary);
+  border-radius: 2px;
+  animation: a2ui-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes a2ui-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(385%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar {
+    width: 100%;
+    animation: none;
+  }
+}
+
 .panes {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 16px;
+  margin-top: 16px;
 }
 
 .rollout-card {

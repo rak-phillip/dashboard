@@ -17,6 +17,7 @@ export const WORKLOAD_TYPES: Record<string, string> = {
 const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const SELECTOR = /^[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*(\s*,\s*[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*)*$/;
 const MAX_PODS = 20;
+const MAX_WORKLOADS = 30;
 
 /**
  * Matches pods against an equality-based label selector in the browser. Steve
@@ -67,6 +68,26 @@ export function trimWorkload(raw: Json) {
       type: c.type, status: c.status, reason: c.reason, message: c.message
     })),
     containers: (raw.spec?.template?.spec?.containers ?? []).map(container),
+  };
+}
+
+export function trimWorkloadSummary(raw: Json, fallbackKind?: string) {
+  const desired = raw.spec?.replicas ?? raw.status?.desiredNumberScheduled ?? 0;
+  const ready = raw.status?.readyReplicas ?? raw.status?.numberReady ?? 0;
+  const updated = raw.status?.updatedReplicas ?? raw.status?.updatedNumberScheduled ?? 0;
+  const available = raw.status?.availableReplicas ?? raw.status?.numberAvailable ?? 0;
+
+  return {
+    kind:      raw.kind ?? fallbackKind,
+    name:      raw.metadata?.name,
+    namespace: raw.metadata?.namespace,
+    replicas:  {
+      desired, ready, updated, available
+    },
+    healthy:    desired === 0 ? true : (ready >= desired && available >= desired),
+    conditions: raw.status?.conditions?.map((c: Json) => ({
+      type: c.type, status: c.status, reason: c.reason, message: c.message?.slice(0, MAX_MESSAGE)
+    })),
   };
 }
 
@@ -139,19 +160,30 @@ export function createClusterTools(get: ClusterGet, namespace: string) {
   }
 
   const tools: Record<string, (input: Json) => Promise<unknown>> = {
+    async list_workloads() {
+      const lists = await Promise.all(
+        Object.entries(WORKLOAD_TYPES).map(async([kind, type]) => {
+          const items: Json[] = (await get(type, namespace)).data ?? [];
+
+          return items.map((item) => trimWorkloadSummary(item, kind));
+        })
+      );
+
+      return lists.flat().slice(0, MAX_WORKLOADS);
+    },
     async get_workload(input) {
       return trimWorkload(await getWorkloadRaw(input.kind, input.name));
     },
     async list_pods(input) {
       const selector = String(input.labelSelector ?? '').trim();
 
-      if (!SELECTOR.test(selector)) {
+      if (selector && !SELECTOR.test(selector)) {
         throw new Error('labelSelector must look like "key=value" (comma-separated)');
       }
 
       const pods: Json[] = (await get('pod', namespace)).data ?? [];
 
-      return trimPods(pods.filter((pod) => matchesSelector(pod.metadata?.labels, selector)));
+      return trimPods(selector ? pods.filter((pod) => matchesSelector(pod.metadata?.labels, selector)) : pods);
     },
     async list_events(input) {
       return trimEvents((await get('event', namespace)).data ?? [], String(input.objectNamePrefix ?? ''));
