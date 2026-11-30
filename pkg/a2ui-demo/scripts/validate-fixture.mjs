@@ -1,15 +1,17 @@
 /* eslint-disable no-console */
-// Usage: node validate-fixture.mjs <path to an installed @a2ui/web_core> <fixture.json>
+// Usage: node validate-fixture.mjs <path to an installed @a2ui/web_core> <fixture.json> [catalog.json ...]
+// Extra catalog documents are loaded with Catalog.fromJson alongside the Basic Catalog.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-const [wcDir, fixturePath] = process.argv.slice(2);
+const [wcDir, fixturePath, ...catalogPaths] = process.argv.slice(2);
 const core = await import(pathToFileURL(`${ wcDir }/src/v1_0/index.js`));
 const {
-  MessageProcessor, basicCatalog, NodeResolver, peekValue
+  MessageProcessor, basicCatalog, NodeResolver, peekValue, Catalog
 } = core;
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
 const actions = [];
-const proc = new MessageProcessor([basicCatalog], (a) => actions.push(a));
+const extraCatalogs = catalogPaths.map((path) => Catalog.fromJson(JSON.parse(readFileSync(path, 'utf8')), '1.0'));
+const proc = new MessageProcessor([basicCatalog, ...extraCatalogs], (a) => actions.push(a));
 let total = 0;
 
 const show = (v) => {

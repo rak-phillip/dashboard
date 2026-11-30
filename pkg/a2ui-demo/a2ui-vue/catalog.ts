@@ -1,15 +1,16 @@
 import type { Component, InjectionKey } from 'vue';
-import type { Catalog, ComponentApi, FunctionImplementation } from '@a2ui/web_core/catalog';
+import type { Catalog, ComponentApi, FunctionApi } from '@a2ui/web_core/catalog';
 
 /**
- * An A2UI catalog (schemas and executable functions) paired with the Vue
- * components that render its component types.
+ * An A2UI catalog paired with the Vue components that render its component
+ * types. The catalog may be schema-only (from `Catalog.fromJson`); functions
+ * are only needed when its components call them.
  *
  * Several Vue catalogs can share one A2UI catalog, which is how a design
  * system renders the Basic Catalog with its own components.
  */
 export interface VueCatalog {
-  readonly catalog: Catalog<ComponentApi, FunctionImplementation>;
+  readonly catalog: Catalog<ComponentApi, FunctionApi>;
   /** Vue component per catalog component name. */
   readonly components: Readonly<Record<string, Component>>;
 }
@@ -24,7 +25,7 @@ export const A2UI_REGISTRY: InjectionKey<VueComponentRegistry> = Symbol('a2ui-re
  * throw, because a typo would otherwise only show up as an unrendered node.
  */
 export function defineVueCatalog(
-  catalog: Catalog<ComponentApi, FunctionImplementation>,
+  catalog: Catalog<ComponentApi, FunctionApi>,
   components: Record<string, Component>
 ): VueCatalog {
   const unknown = Object.keys(components).filter((name) => !catalog.components.has(name));

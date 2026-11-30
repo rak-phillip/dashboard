@@ -1,9 +1,12 @@
+import { Catalog } from '@a2ui/web_core/catalog';
 import { defineVueCatalog } from '../a2ui-vue';
 import { basicSchemaCatalog, basicVueCatalog } from '../a2ui-vue/basic';
 import Button from './Button.vue';
 import Card from './Card.vue';
 import Divider from './Divider.vue';
+import ResourceSummary from './ResourceSummary.vue';
 import TextField from './TextField.vue';
+import dashboardCatalogDocument from './dashboard-catalog.json';
 
 /**
  * The Basic Catalog rendered with Rancher Components where one fits, falling
@@ -17,3 +20,14 @@ export const rancherVueCatalog = defineVueCatalog(basicSchemaCatalog, {
   Divider,
   TextField,
 });
+
+/**
+ * Components that only make sense in Dashboard. Declared as a JSON Schema
+ * catalog document, so the same file can be given to a model as the catalog
+ * it may use. Agents opt in per component with `"@catalogId"`.
+ */
+export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument, '1.0');
+
+export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
+
+export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, { ResourceSummary });

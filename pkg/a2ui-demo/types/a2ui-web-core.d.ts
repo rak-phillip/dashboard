@@ -24,3 +24,8 @@ declare module '*/checkout-readiness.json' {
   const fixture: unknown;
   export default fixture;
 }
+
+declare module '*/dashboard-catalog.json' {
+  const catalog: Record<string, unknown>;
+  export default catalog;
+}

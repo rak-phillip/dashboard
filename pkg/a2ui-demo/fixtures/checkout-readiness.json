@@ -1,6 +1,6 @@
 {
   "name": "Checkout readiness probe",
-  "description": "Replay of an agent answering \"Why isn't checkout becoming ready?\". A2UI v1.0 messages using only Basic Catalog components, so any v1.0 renderer can display it. Steps run in order; a step with waitFor pauses until the renderer emits that action. The patch confirmation between the review_patch action and the rollout step is app-owned and is not part of the agent's messages.",
+  "description": "Replay of an agent answering \"Why isn't checkout becoming ready?\". A2UI v1.0 messages using Basic Catalog components plus one ResourceSummary from the Rancher Dashboard catalog (rancher-catalog/dashboard-catalog.json); a renderer without that catalog rejects the whole first updateComponents message (CATALOG_NOT_FOUND), so agents must only use catalogs the client advertised. Steps run in order; a step with waitFor pauses until the renderer emits that action. The patch confirmation between the review_patch action and the rollout step is app-owned and is not part of the agent's messages.",
   "protocolVersion": "1.0",
   "steps": [
     {
@@ -46,17 +46,15 @@
               { "id": "title", "component": "Text", "text": "## Why checkout isn't ready" },
               { "id": "summary_card", "component": "Card", "child": "summary_column" },
               { "id": "summary_column", "component": "Column", "align": "stretch", "children": ["summary_row", "summary_divider", "pods_heading", "pod_list"] },
-              { "id": "summary_row", "component": "Row", "justify": "spaceBetween", "align": "center", "children": ["summary_name", "summary_ready"] },
               {
-                "id": "summary_name",
-                "component": "Text",
-                "weight": 1,
-                "text": { "@call": "formatString", "args": { "value": "**${/workload/kind} ${/workload/namespace}/${/workload/name}**" } }
-              },
-              {
-                "id": "summary_ready",
-                "component": "Text",
-                "text": { "@call": "formatString", "args": { "value": "Ready ${/workload/ready}/${/workload/desired}" } }
+                "id": "summary_row",
+                "component": "ResourceSummary",
+                "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+                "kind": { "@path": "/workload/kind" },
+                "namespace": { "@path": "/workload/namespace" },
+                "name": { "@path": "/workload/name" },
+                "ready": { "@path": "/workload/ready" },
+                "desired": { "@path": "/workload/desired" }
               },
               { "id": "summary_divider", "component": "Divider" },
               { "id": "pods_heading", "component": "Text", "variant": "caption", "text": "Pods" },

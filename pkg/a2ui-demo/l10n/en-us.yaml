@@ -31,3 +31,8 @@ a2uiDemo:
     applied: applied (simulated)
     cancelled: closed without applying
     duplicate: Ignored a second review request; the patch was already applied
+  resourceSummary:
+    ready: Ready
+    notReady: Not ready
+    count: '{ready}/{desired} ready'
+    namespace: 'in {namespace}'

@@ -1,0 +1,19 @@
+{
+  "catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+  "title": "Rancher Dashboard Catalog",
+  "description": "Components that render Kubernetes resources the way Rancher Dashboard does. Use alongside the Basic Catalog by setting \"@catalogId\" on each component from this catalog.",
+  "components": {
+    "ResourceSummary": {
+      "type": "object",
+      "description": "One Kubernetes workload: its kind, namespace and name, a readiness badge, and a link to its page in Dashboard. Dashboard builds the link; do not supply URLs.",
+      "properties": {
+        "kind": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Resource kind, such as Deployment, StatefulSet, DaemonSet or Pod." },
+        "namespace": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Namespace of the resource." },
+        "name": { "$ref": "common_types.json#/$defs/DynamicString", "description": "Name of the resource." },
+        "ready": { "$ref": "common_types.json#/$defs/DynamicNumber", "description": "Number of ready replicas." },
+        "desired": { "$ref": "common_types.json#/$defs/DynamicNumber", "description": "Number of desired replicas." }
+      },
+      "required": ["kind", "namespace", "name"]
+    }
+  }
+}

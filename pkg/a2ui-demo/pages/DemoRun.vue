@@ -5,7 +5,7 @@ import { RcButton } from '@components/RcButton';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
-import { rancherVueCatalog } from '../rancher-catalog';
+import { dashboardVueCatalog, rancherVueCatalog } from '../rancher-catalog';
 import { useFixturePlayer, type Fixture } from '../replay/fixture-player';
 import { planReadinessPatch, type ReadinessPatchPlan } from '../replay/readiness-patch';
 import { RECORDED_CHECKOUT_DEPLOYMENT } from '../replay/recorded-deployment';
@@ -51,7 +51,7 @@ function finishReviewEntry(outcomeKey: string, detail?: string) {
 }
 
 const session = useA2uiSession({
-  catalogs: [rancherVueCatalog],
+  catalogs: [rancherVueCatalog, dashboardVueCatalog],
   onAction(action: ActionPayload) {
     if (action.name !== 'review_patch') {
       log.value.push({
