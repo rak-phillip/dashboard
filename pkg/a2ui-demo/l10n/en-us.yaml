@@ -50,6 +50,7 @@ a2uiDemo:
   resourceSummary:
     ready: Ready
     notReady: Not ready
+    replaced: Replaced
     count: '{ready}/{desired} ready'
     namespace: 'in {namespace}'
   live:

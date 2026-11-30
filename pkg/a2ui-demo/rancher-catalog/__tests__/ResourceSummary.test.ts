@@ -1,8 +1,10 @@
-import { defineComponent } from 'vue';
+import { defineComponent, ref } from 'vue';
 import { shallowMount } from '@vue/test-utils';
 import { BadgeState } from '@components/BadgeState';
 import ResourceSummary from '../ResourceSummary.vue';
-import { dashboardSchemaCatalog, DASHBOARD_CATALOG_ID } from '..';
+import {
+  dashboardSchemaCatalog, DASHBOARD_CATALOG_ID, LIVE_RESOURCE_KEY, type LiveResourceResolver, type LiveResourceStatus
+} from '..';
 
 const mockRoute = { params: { cluster: 'local' as string | undefined } };
 
@@ -18,8 +20,14 @@ const RouterLinkStub = defineComponent({
   template: '<a data-testid="resource-summary-link"><slot /></a>',
 });
 
-function mountSummary(props: Record<string, unknown>) {
-  return shallowMount(ResourceSummary, { props, global: { stubs: { 'router-link': RouterLinkStub } } });
+function mountSummary(props: Record<string, unknown>, resolver?: LiveResourceResolver) {
+  return shallowMount(ResourceSummary, {
+    props,
+    global: {
+      stubs:   { 'router-link': RouterLinkStub },
+      provide: resolver ? { [LIVE_RESOURCE_KEY as symbol]: resolver } : {},
+    },
+  });
 }
 
 describe('resourceSummary', () => {
@@ -77,6 +85,31 @@ describe('resourceSummary', () => {
     expect(mountSummary({
       ...CHECKOUT, ready: undefined, desired: undefined
     }).findComponent(BadgeState).exists()).toBe(false);
+  });
+
+  it('reactively overrides static counts when a live resource status provider is injected', async() => {
+    const live = ref<LiveResourceStatus | undefined>({ ready: 0, desired: 3 });
+    const wrapper = mountSummary(CHECKOUT, () => live.value);
+
+    expect(wrapper.findComponent(BadgeState).props('color')).toBe('bg-warning');
+
+    live.value = { ready: 3, desired: 3 };
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.findComponent(BadgeState).props('color')).toBe('bg-success');
+  });
+
+  it('shows a disabled Replaced badge when the live provider marks a resource missing', () => {
+    const wrapper = mountSummary(
+      {
+        kind: 'Pod', namespace: 'a2ui-demo', name: 'checkout-old', ready: 0, desired: 1
+      },
+      () => ({
+        ready: 0, desired: 1, missing: true
+      })
+    );
+
+    expect(wrapper.findComponent(BadgeState).props('color')).toBe('bg-disabled');
   });
 
   describe('catalog schema', () => {

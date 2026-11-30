@@ -5,6 +5,7 @@ import { useStore } from 'vuex';
 import { BadgeState } from '@components/BadgeState';
 import { useI18n } from '@shell/composables/useI18n';
 import { WORKLOAD_TYPES, POD } from '@shell/config/types';
+import { useLiveResourceStatus } from './live-resource';
 
 const props = defineProps<{
   kind?: string;
@@ -16,6 +17,7 @@ const props = defineProps<{
 
 const { t } = useI18n(useStore());
 const route = useRoute();
+const resolveLive = useLiveResourceStatus();
 
 // Agents name a kind; Dashboard decides where that may link to.
 const RESOURCE_TYPES: Record<string, string> = {
@@ -41,17 +43,38 @@ const detailRoute = computed(() => {
   };
 });
 
-const readiness = computed(() => {
-  if (typeof props.ready !== 'number' || typeof props.desired !== 'number') {
+const live = computed(() => {
+  if (!resolveLive || !props.kind || !props.namespace || !props.name) {
     return undefined;
   }
 
-  const ready = props.ready >= props.desired && props.desired > 0;
+  return resolveLive({
+    kind: props.kind, namespace: props.namespace, name: props.name
+  });
+});
+
+const readiness = computed(() => {
+  if (live.value?.missing) {
+    return {
+      color: 'bg-disabled',
+      label: t('a2uiDemo.resourceSummary.replaced', {}, true),
+      count: '',
+    };
+  }
+
+  const readyCount = live.value?.ready ?? props.ready;
+  const desiredCount = live.value?.desired ?? props.desired;
+
+  if (typeof readyCount !== 'number' || typeof desiredCount !== 'number') {
+    return undefined;
+  }
+
+  const ready = readyCount >= desiredCount && desiredCount > 0;
 
   return {
-    color: ready ? 'bg-success' : 'bg-warning',
-    label: t(ready ? 'a2uiDemo.resourceSummary.ready' : 'a2uiDemo.resourceSummary.notReady', {}, true),
-    count: t('a2uiDemo.resourceSummary.count', { ready: props.ready, desired: props.desired }, true),
+    color: live.value?.stateColor ?? (ready ? 'bg-success' : 'bg-warning'),
+    label: live.value?.stateLabel ?? t(ready ? 'a2uiDemo.resourceSummary.ready' : 'a2uiDemo.resourceSummary.notReady', {}, true),
+    count: t('a2uiDemo.resourceSummary.count', { ready: readyCount, desired: desiredCount }, true),
   };
 });
 </script>
@@ -85,7 +108,7 @@ const readiness = computed(() => {
         :color="readiness.color"
         :label="readiness.label"
       />
-      <span>{{ readiness.count }}</span>
+      <span v-if="readiness.count">{{ readiness.count }}</span>
     </div>
   </div>
 </template>

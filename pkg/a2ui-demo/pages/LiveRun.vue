@@ -9,7 +9,9 @@ import { RcSection } from '@components/RcSection';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
-import { dashboardVueCatalog, rancherVueCatalog } from '../rancher-catalog';
+import {
+  dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog, resourceRefKey, type LiveResourceStatus
+} from '../rancher-catalog';
 import { createClusterTools, reviewCopy, type ClusterGet } from '../live/cluster-tools';
 import { applyReadinessPatch, useRolloutTracker, type ClusterPatch } from '../live/apply-patch';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
@@ -34,8 +36,26 @@ const applying = ref(false);
 const applyError = ref<string>();
 const appliedTargets = ref<string[]>([]);
 const activeAction = ref<string>();
+const liveStatuses = ref<Record<string, LiveResourceStatus>>({});
+const livePodNamespaces = ref<string[]>([]);
 const surfaces = ref<HTMLElement>();
 let lastRolloutKey = '';
+
+// Supply live cluster status to ResourceSummary through a store-free provider.
+provideLiveResourceStatus((target) => {
+  const known = liveStatuses.value[resourceRefKey(target)];
+
+  if (known) {
+    return known;
+  }
+  if (target.kind === 'Pod' && livePodNamespaces.value.includes(target.namespace)) {
+    return {
+      ready: 0, desired: 1, missing: true
+    };
+  }
+
+  return undefined;
+});
 
 const targetKey = (kind: string, ns: string, name: string) => `${ kind }/${ ns }/${ name }`;
 const isTargetApplied = (kind: string, ns: string, name: string) => appliedTargets.value.includes(targetKey(kind, ns, name));
@@ -60,9 +80,48 @@ const patch: ClusterPatch = (type, path, operations) => {
 };
 const tools = computed(() => createClusterTools(get, namespace.value));
 
+async function refreshNamespacePods(ns: string) {
+  try {
+    const pods: Record<string, any>[] = (await get('pod', ns)).data ?? [];
+    const next: Record<string, LiveResourceStatus> = {};
+
+    for (const [key, val] of Object.entries(liveStatuses.value)) {
+      if (!key.startsWith(`Pod/${ ns }/`)) {
+        next[key] = val;
+      }
+    }
+    for (const pod of pods) {
+      const podName = pod?.metadata?.name;
+
+      if (!podName) {
+        continue;
+      }
+      const statuses: Record<string, any>[] = pod?.status?.containerStatuses ?? [];
+      const desired = (pod?.spec?.containers ?? statuses).length;
+      const ready = statuses.filter((s) => s.ready).length;
+
+      next[resourceRefKey({
+        kind: 'Pod', namespace: ns, name: podName
+      })] = { ready, desired };
+    }
+    liveStatuses.value = next;
+    if (!livePodNamespaces.value.includes(ns)) {
+      livePodNamespaces.value = [...livePodNamespaces.value, ns];
+    }
+  } catch {
+    // Non-fatal: workload status still updates even if pod refresh fails.
+  }
+}
+
 const rollout = useRolloutTracker({
   poll: (kind, name) => tools.value.getWorkloadRaw(kind, name),
   onUpdate(next) {
+    liveStatuses.value = {
+      ...liveStatuses.value,
+      [resourceRefKey(next)]: { ready: next.ready, desired: next.desired },
+    };
+    refreshNamespacePods(next.namespace);
+
     const key = `${ next.ready }/${ next.desired }/${ next.updated }/${ next.complete }`;
 
     if (key === lastRolloutKey) {

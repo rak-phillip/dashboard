@@ -31,3 +31,8 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
 export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, { ResourceSummary });
+
+export {
+  LIVE_RESOURCE_KEY, provideLiveResourceStatus, resourceRefKey, useLiveResourceStatus,
+  type LiveResourceResolver, type LiveResourceStatus, type ResourceRef
+} from './live-resource';
