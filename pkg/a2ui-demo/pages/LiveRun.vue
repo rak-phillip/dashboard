@@ -16,7 +16,7 @@ import EventLog from './EventLog.vue';
 import PatchReviewModal from './PatchReviewModal.vue';
 import type { LogEntry } from './types';
 
-const RELAY_URL = 'http://127.0.0.1:8787/diagnose/step';
+const RELAY_URL = '/a2ui-relay/diagnose/step';
 
 const emit = defineEmits<{ reset: [] }>();
 

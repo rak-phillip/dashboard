@@ -6,13 +6,15 @@
 // so no cluster credentials ever reach this process.
 //
 // Usage: node relay.mjs   (env: A2UI_RELAY_PORT, A2UI_ALLOWED_ORIGIN,
-//        A2UI_VERTEX_PROJECT, A2UI_VERTEX_REGION)
+//        A2UI_VERTEX_PROJECT, A2UI_VERTEX_REGION; A2UI_ALLOWED_ORIGIN is a
+//        comma-separated list)
 import http from 'node:http';
 import Anthropic, { BetaFallbackState, betaRefusalFallbackMiddleware } from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 
 const PORT = Number(process.env.A2UI_RELAY_PORT ?? 8787);
-const ALLOWED_ORIGIN = process.env.A2UI_ALLOWED_ORIGIN ?? 'https://127.0.0.1:8005';
+// The dev server answers on both names; browsers send whichever the tab uses.
+const ALLOWED_ORIGINS = (process.env.A2UI_ALLOWED_ORIGIN ?? 'https://127.0.0.1:8005,https://localhost:8005').split(',').map((o) => o.trim());
 const MODEL = 'claude-opus-5-5';
 const MAX_BODY_BYTES = 1_500_000;
 const MAX_MESSAGES = 40;
@@ -106,9 +108,12 @@ const TOOLS = [
 ];
 
 function send(res, status, body) {
+  const origin = res.req.headers.origin;
+
+  console.log(`${ new Date().toISOString() } ${ res.req.method } ${ res.req.url } origin=${ origin ?? '-' } → ${ status }${ body?.error ? ` (${ body.error.kind }: ${ body.error.message })` : '' }`);
   res.writeHead(status, {
     'content-type':                 'application/json',
-    'access-control-allow-origin':  ALLOWED_ORIGIN,
+    'access-control-allow-origin':  ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
     'access-control-allow-methods': 'POST, OPTIONS',
     'access-control-allow-headers': 'content-type',
     vary:                           'origin',
@@ -201,7 +206,7 @@ async function step(body) {
 }
 
 const server = http.createServer(async(req, res) => {
-  if (req.headers.origin !== ALLOWED_ORIGIN) {
+  if (!ALLOWED_ORIGINS.includes(req.headers.origin)) {
     return send(res, 403, { error: { kind: 'origin', message: 'origin not allowed' } });
   }
   if (req.method === 'OPTIONS') {
@@ -241,5 +246,5 @@ const server = http.createServer(async(req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`A2UI relay on http://127.0.0.1:${ PORT } for ${ ALLOWED_ORIGIN }, model ${ MODEL }`);
+  console.log(`A2UI relay on http://127.0.0.1:${ PORT } for ${ ALLOWED_ORIGINS.join(', ') }, model ${ MODEL }`);
 });

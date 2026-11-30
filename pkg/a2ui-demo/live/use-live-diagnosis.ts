@@ -131,7 +131,7 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
           }),
         });
       } catch (e) {
-        return fail({ kind: 'network', message: `The relay is not reachable (${ e instanceof Error ? e.message : String(e) }). Is it running?` });
+        return fail({ kind: 'network', message: `Could not reach the relay at ${ options.relayUrl } (${ e instanceof Error ? e.message : String(e) }). Check that it is running and that its allowed origins include this page (${ globalThis.location?.origin ?? 'unknown' }).` });
       }
 
       if (cancelled) {

@@ -141,7 +141,7 @@ describe('useLiveDiagnosis', () => {
 
     await live.ask('Why?');
 
-    expect(live.failure.value).toStrictEqual({ kind: 'network', message: 'The relay is not reachable (Failed to fetch). Is it running?' });
+    expect(live.failure.value).toStrictEqual({ kind: 'network', message: `Could not reach the relay at http://relay/diagnose/step (Failed to fetch). Check that it is running and that its allowed origins include this page (${ window.location.origin }).` });
   });
 
   it('stops after the step limit', async() => {
