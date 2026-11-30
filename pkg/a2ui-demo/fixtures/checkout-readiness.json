@@ -160,6 +160,7 @@
               {
                 "id": "review_button",
                 "component": "Button",
+                "@accessibility": { "description": "Dashboard generates the patch and asks you to confirm it before anything changes." },
                 "variant": "primary",
                 "child": "review_label",
                 "action": {
@@ -204,7 +205,7 @@
               { "id": "rollout_card", "component": "Card", "child": "rollout_column" },
               { "id": "rollout_column", "component": "Column", "align": "stretch", "children": ["rollout_heading", "rollout_message", "rollout_counts"] },
               { "id": "rollout_heading", "component": "Text", "text": "### Rollout" },
-              { "id": "rollout_message", "component": "Text", "text": { "@path": "/rollout/message" } },
+              { "id": "rollout_message", "component": "Text", "text": { "@path": "/rollout/message" }, "@accessibility": { "live": "polite" } },
               {
                 "id": "rollout_counts",
                 "component": "Text",

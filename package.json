@@ -78,6 +78,7 @@
     "generate:colors": "node pkg/rancher-components/scripts/generate-colors.js"
   },
   "dependencies": {
+    "@a2ui/web_core": "0.16.1",
     "@aws-sdk/client-ec2": "3.1041.0",
     "@aws-sdk/client-eks": "3.1041.0",
     "@aws-sdk/client-iam": "3.1041.0",

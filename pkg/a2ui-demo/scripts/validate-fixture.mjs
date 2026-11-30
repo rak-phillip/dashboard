@@ -12,17 +12,6 @@ const actions = [];
 const proc = new MessageProcessor([basicCatalog], (a) => actions.push(a));
 let total = 0;
 
-for (const step of fixture.steps) {
-  const errs = proc.processMessagesWithErrors(step.messages);
-
-  total += errs.length;
-  console.log(`${ step.label }: ${ errs.length ? JSON.stringify(errs, null, 1) : 'ok' }`);
-}
-const surface = proc.getSurfaces().get('checkout-diagnosis');
-const resolver = new NodeResolver(surface, surface.defaultCatalog);
-const root = peekValue(resolver.rootNode);
-
-console.log('root node keys:', Object.keys(root));
 const show = (v) => {
   try {
     return peekValue(v);
@@ -30,6 +19,47 @@ const show = (v) => {
     return v;
   }
 };
+
+function find(node, id) {
+  if ((node.componentId ?? node.id) === id) return node;
+  const props = show(node.props) ?? {};
+
+  for (const k of ['child', 'children']) {
+    let v = show(props[k]);
+
+    v = Array.isArray(v) ? v : v ? [v] : [];
+    for (const c of v) {
+      const n = c && typeof c === 'object' ? (show(c.node) ?? show(c)) : null; const f = n && find(n, id);
+
+      if (f) return f;
+    }
+  }
+}
+
+let surface;
+let resolver;
+let fired = false;
+
+for (const step of fixture.steps) {
+  const errs = proc.processMessagesWithErrors(step.messages);
+
+  total += errs.length;
+  console.log(`${ step.label }: ${ errs.length ? JSON.stringify(errs, null, 1) : 'ok' }`);
+  surface = surface ?? proc.getSurfaces().get('checkout-diagnosis');
+  resolver = resolver ?? new NodeResolver(surface, surface.defaultCatalog);
+  const btn = !fired && find(peekValue(resolver.rootNode), 'review_button');
+
+  if (btn) {
+    fired = true;
+    const action = show(btn.props).action;
+
+    await (typeof action === 'function' ? action() : action?.dispatch?.());
+    console.log(`  review_button emitted: ${ JSON.stringify(actions.at(-1)) }`);
+  }
+}
+const root = peekValue(resolver.rootNode);
+
+console.log('root node keys:', Object.keys(root));
 
 function walk(node, depth = 0) {
   const props = show(node.props) ?? {};
@@ -49,30 +79,9 @@ function walk(node, depth = 0) {
   return props;
 }
 walk(root);
-// Find and fire the review button action.
-function find(node, id) {
-  if ((node.componentId ?? node.id) === id) return node;
-  const props = show(node.props) ?? {};
-
-  for (const k of ['child', 'children']) {
-    let v = show(props[k]);
-
-    v = Array.isArray(v) ? v : v ? [v] : [];
-    for (const c of v) {
-      const n = c && typeof c === 'object' ? (show(c.node) ?? show(c)) : null; const f = n && find(n, id);
-
-      if (f) return f;
-    }
-  }
+if (!fired) {
+  console.log('review_button never appeared');
+  total++;
 }
-const btn = find(root, 'review_button');
-
-if (btn) {
-  const action = show(btn.props).action;
-
-  console.log('action type:', typeof action);
-  await (typeof action === 'function' ? action() : action?.dispatch?.());
-  console.log('emitted actions:', JSON.stringify(actions, null, 1));
-} else console.log('review_button not found');
 console.log('total errors:', total);
 resolver.dispose();
