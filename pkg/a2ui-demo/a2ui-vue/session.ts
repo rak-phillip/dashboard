@@ -39,6 +39,8 @@ export function useA2uiSession(options: A2uiSessionOptions): A2uiSession {
   );
   const surfaces = shallowRef<readonly SurfaceModel<ComponentApi>[]>([]);
   const errors = shallowRef<readonly A2uiSessionError[]>([]);
+  // Errors emitted while process() runs, reconciled with the ones it returns.
+  let heldBack: A2uiSessionError[] | undefined;
 
   const syncSurfaces = () => {
     surfaces.value = [...processor.getSurfaces().values()];
@@ -54,9 +56,17 @@ export function useA2uiSession(options: A2uiSessionOptions): A2uiSession {
     processor.onSurfaceDeleted(syncSurfaces),
     processor.model.onError.subscribe(({
       code, message, surfaceId, path
-    }) => report([{
-      code, message, surfaceId, path: path as string | undefined
-    }])),
+    }) => {
+      const error = {
+        code, message, surfaceId, path: path as string | undefined
+      };
+
+      if (heldBack) {
+        heldBack.push(error);
+      } else {
+        report([error]);
+      }
+    }),
   ];
 
   onScopeDispose(() => {
@@ -70,11 +80,21 @@ export function useA2uiSession(options: A2uiSessionOptions): A2uiSession {
     surfaces,
     errors,
     process(messages) {
-      const found = processor.processMessagesWithErrors(messages).map(({ error }) => ({
-        code: error.code, message: error.message, surfaceId: error.surfaceId, path: error.path
-      }));
+      // web_core also emits each returned error through onError, without its path; report the returned copy once.
+      heldBack = [];
+      let found: A2uiSessionError[] = [];
 
-      report(found);
+      try {
+        found = processor.processMessagesWithErrors(messages).map(({ error }) => ({
+          code: error.code, message: error.message, surfaceId: error.surfaceId, path: error.path
+        }));
+      } finally {
+        const emitted = heldBack;
+        const isReturned = (e: A2uiSessionError) => found.some((f) => f.code === e.code && f.message === e.message && f.surfaceId === e.surfaceId);
+
+        heldBack = undefined;
+        report([...found, ...emitted.filter((e) => !isReturned(e))]);
+      }
 
       return found;
     },

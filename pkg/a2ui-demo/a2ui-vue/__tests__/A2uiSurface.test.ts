@@ -142,6 +142,19 @@ describe('a2uiSurface', () => {
     expect(byId(wrapper, 'pic').attributes('role')).toBe('note');
   });
 
+  it('reports a rejected message once', async() => {
+    const { session } = await renderForm();
+
+    const returned = session.process(updateComponents([{
+      id: 'root', component: 'List', children: { template: 'row' }
+    }]));
+
+    await nextTick();
+
+    expect(session.errors.value.map(({ code }) => code)).toStrictEqual(['VALIDATION_FAILED']);
+    expect(returned).toStrictEqual(session.errors.value);
+  });
+
   it('disposes the node resolver on unmount', async() => {
     const dispose = jest.spyOn(NodeResolver.prototype, 'dispose');
     const { wrapper } = await renderForm();
