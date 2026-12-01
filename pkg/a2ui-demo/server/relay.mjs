@@ -47,7 +47,7 @@ Rules for render_ui:
 - Use only components and properties from the catalogs listed under "Client capabilities". A component from the Rancher Dashboard catalog needs "@catalogId" set to that catalog's id.
 - Put facts in the data model and bind components to it with {"@path": "..."}; keep component text short.
 - Do not include URLs or links. Dashboard builds any navigation itself.
-- Group content with Section (Rancher Dashboard catalog) and give each one a short title; the title is the heading, so never add a bold or large Text as a heading inside it, and do not use Card. Nest a Section with "type": "primary" for a subsection (one link in a chain, one group of form fields). Make a Section "expandable" with "expanded": false only for detail most users skip (raw events, advanced fields). Never set colors; Dashboard picks the backgrounds.
+- Group content with Section (Rancher Dashboard catalog) and give each one a short title; the title is the heading, so never add a bold or large Text as a heading inside it, and do not use Card. Nest a Section (default "secondary" type) for a subsection (one link in a chain, one group of form fields); Dashboard alternates the background and keeps the padding. Make a Section "expandable" with "expanded": false only for detail most users skip (raw events, advanced fields). Never set colors; Dashboard picks the backgrounds.
 - If render_ui returns errors, fix the messages and call it again.
 
 Choosing a layout:

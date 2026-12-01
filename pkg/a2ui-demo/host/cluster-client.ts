@@ -8,6 +8,8 @@ export interface ClusterClient {
   patch: ClusterPatch;
   post: ClusterPost;
   logs: ClusterLogs;
+  /** Deletes one resource; used only for saved views the user removes. */
+  delete: (type: string, path: string) => Promise<unknown>;
 }
 
 /**
@@ -32,6 +34,8 @@ export function createClusterClient(store: Store<any>): ClusterClient {
       method: 'post',
       data:   manifest,
     }),
+
+    delete: (type, path) => store.dispatch('cluster/request', { url: `${ base(type) }/${ path }`, method: 'delete' }),
 
     // Container log tail as text through the Kubernetes API proxy.
     logs: async(ns, pod, { container, previous, tailLines }) => {

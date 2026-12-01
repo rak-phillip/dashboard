@@ -5,18 +5,39 @@ import { RcButton } from '@components/RcButton';
 import { useI18n } from '@shell/composables/useI18n';
 import DemoRun from './DemoRun.vue';
 import LiveRun from './LiveRun.vue';
+import ViewsRun from './ViewsRun.vue';
 
-type Mode = 'replay' | 'live';
+type Mode = 'replay' | 'live' | 'views';
+
+const MODES: { mode: Mode; label: string; badge: string }[] = [
+  {
+    mode: 'replay', label: 'a2uiDemo.page.modeReplay', badge: 'a2uiDemo.page.replayBadge'
+  },
+  {
+    mode: 'live', label: 'a2uiDemo.page.modeLive', badge: 'a2uiDemo.page.liveBadge'
+  },
+  {
+    mode: 'views', label: 'a2uiDemo.page.modeViews', badge: 'a2uiDemo.page.viewsBadge'
+  },
+];
 
 const { t } = useI18n(useStore());
 const mode = ref<Mode>('replay');
 const run = ref(0);
+// A saved view's prompt, asked again in Live mode ("Regenerate").
+const regenerate = ref<{ namespace: string; prompt: string }>();
 
 function choose(next: Mode) {
   if (next !== mode.value) {
     mode.value = next;
     run.value = 0;
+    regenerate.value = undefined;
   }
+}
+
+function onRegenerate(request: { namespace: string; prompt: string }) {
+  choose('live');
+  regenerate.value = request;
 }
 </script>
 
@@ -24,29 +45,22 @@ function choose(next: Mode) {
   <div class="a2ui-demo">
     <header class="masthead">
       <h1>{{ t('a2uiDemo.page.title') }}</h1>
-      <span class="badge">{{ t(mode === 'live' ? 'a2uiDemo.page.liveBadge' : 'a2uiDemo.page.replayBadge') }}</span>
+      <span class="badge">{{ t(MODES.find((m) => m.mode === mode)?.badge ?? '') }}</span>
       <div
         class="modes"
         role="group"
         :aria-label="t('a2uiDemo.page.modeLabel')"
       >
         <RcButton
-          :variant="mode === 'replay' ? 'primary' : 'secondary'"
+          v-for="entry in MODES"
+          :key="entry.mode"
+          :variant="mode === entry.mode ? 'primary' : 'secondary'"
           size="small"
-          :aria-pressed="mode === 'replay'"
-          data-testid="a2ui-mode-replay"
-          @click="choose('replay')"
+          :aria-pressed="mode === entry.mode"
+          :data-testid="`a2ui-mode-${ entry.mode }`"
+          @click="choose(entry.mode)"
         >
-          {{ t('a2uiDemo.page.modeReplay') }}
-        </RcButton>
-        <RcButton
-          :variant="mode === 'live' ? 'primary' : 'secondary'"
-          size="small"
-          :aria-pressed="mode === 'live'"
-          data-testid="a2ui-mode-live"
-          @click="choose('live')"
-        >
-          {{ t('a2uiDemo.page.modeLive') }}
+          {{ t(entry.label) }}
         </RcButton>
       </div>
     </header>
@@ -57,9 +71,14 @@ function choose(next: Mode) {
       @reset="run++"
     />
     <LiveRun
-      v-else
+      v-else-if="mode === 'live'"
       :key="`live-${ run }`"
+      :ask-first="regenerate"
       @reset="run++"
+    />
+    <ViewsRun
+      v-else
+      @regenerate="onRegenerate"
     />
   </div>
 </template>

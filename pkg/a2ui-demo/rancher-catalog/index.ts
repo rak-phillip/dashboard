@@ -9,6 +9,7 @@ import Divider from './Divider.vue';
 import ResourceSummary from './ResourceSummary.vue';
 import Section from './Section.vue';
 import SecretField from './SecretField.vue';
+import ResourceList from './ResourceList.vue';
 import TextField from './TextField.vue';
 import Tabs from './Tabs.vue';
 import dashboardCatalogDocument from './dashboard-catalog.json';
@@ -38,7 +39,7 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
 export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, {
-  ResourceSummary, CodeBlock, Section, SecretField
+  ResourceSummary, ResourceList, CodeBlock, Section, SecretField
 });
 
 export {
@@ -48,3 +49,7 @@ export {
 export {
   SECRET_VALUES_KEY, createSecretValues, provideSecretValues, useSecretValues, type SecretValues
 } from './secret-values';
+export {
+  RESOURCE_LIST_KEY, provideResourceList, useResourceList,
+  type LiveResourceList, type ResourceListItem, type ResourceListQuery, type ResourceListResolver
+} from './live-list';

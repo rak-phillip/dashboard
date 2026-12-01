@@ -5,9 +5,11 @@ a2uiDemo:
     title: Generative UI troubleshooting
     replayBadge: Replayed fixture
     liveBadge: Live · confirmed writes
+    viewsBadge: Saved · live on demand
     modeLabel: Demo mode
     modeReplay: Replay
     modeLive: Live
+    modeViews: Views
     play: Play
     reset: Reset
     waiting: 'Waiting for "{action}"'
@@ -103,6 +105,29 @@ a2uiDemo:
       invalidStorage: 'Storage "{detail}" needs an absolute path and a size such as 512Mi or 10Gi, up to 100Gi.'
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
+  views:
+    save: Save view
+    saveTitle: Save this view
+    saveNotice: 'Saves the layout and the resources it shows as a ConfigMap in {namespace}. Anyone who can read ConfigMaps there can open it; live parts show the cluster as it is when the view is opened, and text the agent wrote stays as written.'
+    name: Name
+    saved: 'Saved "{title}" in {namespace}.'
+    saveFailed: 'Could not save the view: {detail}'
+    refresh: Refresh
+    listLabel: Saved views
+    listFailed: 'Could not list saved views: {detail}'
+    empty: 'No saved views in {namespace} yet. Save one from Live mode or from Liz.'
+    pick: Pick a view to open it.
+    meta: 'Generated {createdAt} on the {source} in {namespace}'
+    regenerate: Regenerate
+    backToSaved: Back to saved
+    delete: Delete
+    liveNotice: Opened without asking the model. Badges and resource lists show the cluster now; buttons and follow-ups continue live from here.
+  resourceList:
+    unavailable: Not available on this page
+    loading: Loading…
+    failed: 'Could not list resources: {detail}'
+    empty: 'No {kind} in {namespace} right now.'
+    more: 'and {count} more'
   secretField:
     note: Stays in this browser; the agent never sees it.
     unavailable: Not available on this page

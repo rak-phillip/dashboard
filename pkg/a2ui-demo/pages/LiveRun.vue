@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import {
+  computed, nextTick, onMounted, ref, shallowRef
+} from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
@@ -11,12 +13,17 @@ import { createClusterTools } from '../live/cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import {
-  A2uiHostDialogs, A2uiRolloutCard, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
 } from '../host';
 import EventLog from './EventLog.vue';
 import type { LogEntry } from './types';
 
 const RELAY_URL = '/a2ui-relay/diagnose/step';
+
+const props = defineProps<{
+  /** Asked as soon as the page opens, for example a saved view's prompt ("Regenerate"). */
+  askFirst?: { namespace: string; prompt: string };
+}>();
 
 const emit = defineEmits<{ reset: [] }>();
 
@@ -39,6 +46,24 @@ const host = useDashboardA2uiHost({
 // The relay's read-only tools run here, redacted and limited to the page's namespace.
 const client = createClusterClient(store);
 const tools = computed(() => createClusterTools(client.get, namespace.value, client.logs));
+
+// The messages behind the current surface, for Save view: everything rendered without errors
+// since the last createSurface, which redraws the surface from scratch.
+const surfaceMessages = shallowRef<unknown[]>([]);
+// The question that produced the surface; a saved view keeps it for Regenerate.
+const askedPrompt = ref<string>();
+
+function render(messages: unknown[]) {
+  const errors = applyRenderBatch(session, messages);
+
+  if (!errors.length) {
+    const redraws = messages.some((m) => !!(m as { createSurface?: unknown })?.createSurface);
+
+    surfaceMessages.value = redraws ? [...messages] : [...surfaceMessages.value, ...messages];
+  }
+
+  return errors;
+}
 
 const session = useA2uiSession({
   catalogs: host.catalogs,
@@ -103,7 +128,7 @@ const live = useLiveDiagnosis({
   namespace:    () => namespace.value,
   capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),
   runTool:      (name, input) => tools.value.run(name, input),
-  render:       (messages) => applyRenderBatch(session, messages),
+  render,
   onEvent:      record,
 });
 
@@ -141,12 +166,20 @@ async function ask(override?: string) {
   }
 
   question.value = '';
+  askedPrompt.value = prompt;
   const asking = live.ask(prompt);
 
   await nextTick();
   surfaces.value?.focus();
   await asking;
 }
+
+onMounted(() => {
+  if (props.askFirst) {
+    namespace.value = props.askFirst.namespace;
+    ask(props.askFirst.prompt);
+  }
+});
 </script>
 
 <template>
@@ -251,6 +284,15 @@ async function ask(override?: string) {
           >
             {{ t(host.isCreate.value ? 'a2uiDemo.live.preCreateSnapshot' : 'a2uiDemo.live.preFixSnapshot') }}
           </p>
+          <A2uiSaveView
+            v-if="session.surfaces.value.length && !busy"
+            class="save-view"
+            :host="host"
+            :messages="surfaceMessages"
+            :namespace="namespace"
+            :prompt="askedPrompt"
+            source="demo page"
+          />
           <!-- The page background, so agent Sections and Cards alternate from it (RcSection's own rule). -->
           <RcSection
             class="surface-root"
@@ -387,6 +429,10 @@ async function ask(override?: string) {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 16px;
   margin-top: 16px;
+}
+
+.save-view {
+  margin-bottom: 8px;
 }
 
 .rollout-card {

@@ -91,7 +91,7 @@ describe('section in an agent surface', () => {
       types:  sections.map((s) => s.props('type')),
       text:   wrapper.text().includes('container listens on 8080'),
     }).toStrictEqual({
-      errors: [], titles: ['Traffic path', 'Service'], types: ['secondary', 'primary'], text: true
+      errors: [], titles: ['Traffic path', 'Service'], types: ['secondary', 'secondary'], text: true
     });
   });
 

@@ -208,8 +208,10 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
     return runTurn(question);
   }
 
-  function sendAction(action: { name: string; context?: Record<string, unknown> }) {
-    return runTurn(`The user triggered UI action "${ action.name }" with context: ${ JSON.stringify(action.context ?? {}) }. Investigate if needed and update the surface.`);
+  function sendAction(action: { name: string; context?: Record<string, unknown> }, preamble?: string) {
+    const prompt = `The user triggered UI action "${ action.name }" with context: ${ JSON.stringify(action.context ?? {}) }. Investigate if needed and update the surface.`;
+
+    return runTurn(preamble ? `${ preamble } ${ prompt }` : prompt);
   }
 
   onScopeDispose(() => {

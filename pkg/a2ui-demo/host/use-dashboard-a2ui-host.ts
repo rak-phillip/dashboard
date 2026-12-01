@@ -3,7 +3,7 @@ import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import {
-  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideSecretValues, rancherVueCatalog
+  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, rancherVueCatalog
 } from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
@@ -14,6 +14,8 @@ import { applyCreate, dryRunCreate } from '../live/apply-create';
 import type { LogEntry } from '../pages/types';
 import { createClusterClient } from './cluster-client';
 import { createStoreResourceResolver } from './store-resource-status';
+import { createResourceListResolver } from './resource-list';
+import { createSavedViews } from './saved-views';
 
 export type Validation = 'pending' | 'valid' | 'invalid';
 
@@ -54,6 +56,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const log = (entry: LogEntry) => options.onLog?.(entry);
 
   provideLiveResourceStatus(createStoreResourceResolver(store));
+  provideResourceList(createResourceListResolver(client.get));
 
   // What SecretFields hold: read when a Secret is built, cleared after the create.
   const secretValues = createSecretValues();
@@ -410,6 +413,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
 
   return {
     catalogs:   [rancherVueCatalog, dashboardVueCatalog],
+    views:      createSavedViews(client),
     onAction,
     rollout,
     rolloutPercent,

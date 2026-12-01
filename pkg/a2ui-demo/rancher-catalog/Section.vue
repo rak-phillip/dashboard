@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import {
+  computed, inject, provide, ref, watch
+} from 'vue';
 import { RcSection } from '@components/RcSection';
 import { A2uiNode, childNodes } from '../a2ui-vue';
 import { flexStyle } from '../a2ui-vue/basic/layout';
+
+const NESTED_SECTION = 'a2ui-nested-section';
 
 // Vue casts a missing Boolean prop to false; "expanded" left out must mean open.
 const props = withDefaults(defineProps<{
@@ -14,9 +18,14 @@ const props = withDefaults(defineProps<{
   weight?: number;
 }>(), { expanded: undefined });
 
+const nested = inject(NESTED_SECTION, false);
+
+provide(NESTED_SECTION, true);
+
 const nodes = computed(() => childNodes(props.children));
-// The agent picks the visual weight; the background always comes from RcSection's own alternation.
-const sectionType = computed(() => (props.type === 'primary' ? 'primary' : 'secondary'));
+// Nested sections stay secondary so they keep RcSection's 16px padding and radius while
+// RcSection alternates the background; primary has no padding and is only for top-level flush sections.
+const sectionType = computed(() => (!nested && props.type === 'primary' ? 'primary' : 'secondary'));
 // RcSection only offers expand/collapse through its header.
 const canExpand = computed(() => !!props.title && !!props.expandable);
 const open = ref(props.expanded ?? true);

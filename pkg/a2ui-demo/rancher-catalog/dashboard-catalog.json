@@ -82,7 +82,7 @@
             "secondary",
             "primary"
           ],
-          "description": "secondary (default) is a raised panel; primary is a lighter, borderless group for subsections inside another Section."
+          "description": "secondary (default) is a padded panel for top-level and nested sections; primary is unpadded and flush with the page, for top-level sections only."
         },
         "expandable": {
           "type": "boolean",
@@ -128,6 +128,43 @@
       },
       "required": [
         "name"
+      ]
+    },
+    "ResourceList": {
+      "type": "object",
+      "description": "The resources of one kind in a namespace, as Dashboard finds them now, each as a ResourceSummary with a live readiness badge. Dashboard fetches and refreshes the list itself, so it stays correct after changes and in saved views. Prefer it to listing resources yourself; for example a ResourceList of Pods with labelSelector \"app=checkout\" instead of one ResourceSummary per pod you looked up.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Deployment",
+            "StatefulSet",
+            "DaemonSet",
+            "Pod",
+            "Service"
+          ],
+          "description": "The resource kind to list."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "The namespace to list."
+        },
+        "labelSelector": {
+          "type": "string",
+          "description": "Optional equality terms, comma-separated, for example \"app=checkout\"."
+        },
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional short caption."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "kind",
+        "namespace"
       ]
     }
   }

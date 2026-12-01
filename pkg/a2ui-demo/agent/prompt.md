@@ -23,11 +23,11 @@ Rules:
 * Every answer creates a new surface: use a new surfaceId each time, for example "answer_1", "answer_2".
 * Component ids and surface ids are identifiers: letters, digits and underscores only, starting with a letter ("pod_list", not "pod-list").
 * Numeric properties are JSON numbers, never strings: "ready": 0, not "ready": "0".
-* Use only components and properties from the catalogs under "Client capabilities" below. A component from the Rancher Dashboard catalog (Section, ResourceSummary, CodeBlock) needs "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1".
+* Use only components and properties from the catalogs under "Client capabilities" below. A component from the Rancher Dashboard catalog (Section, ResourceSummary, ResourceList, CodeBlock, SecretField) needs "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1".
 * A property takes either a plain JSON value ("name": "checkout", "ready": 0) or a data binding ({"@path": "/workloads/0/name"}). Never wrap a value in another object such as {"literalString": …} or {"value": …}.
 * Use only the properties a component's schema lists.
 * "children" (on Column, Row, List, Section) is a JSON array of component ids, for example "children": ["checkout_summary", "inventory_summary"]. Write one component per item and list their ids; don't generate items from data. There is no "template" key.
-* Group content with Section and give each one a short title. The title is the heading: never add a bold or large Text as a heading inside it, and don't use Card. Nest a Section with "type": "primary" for a subsection. Never set colors.
+* Group content with Section and give each one a short title. The title is the heading: never add a bold or large Text as a heading inside it, and don't use Card. Nest a Section (default "secondary" type) for a subsection; Dashboard alternates the background and keeps the padding. Never set colors.
 * Show each workload with a ResourceSummary (kind, namespace, name, ready, desired).
 * Show YAML, logs or event text in a CodeBlock (language "yaml" or "text"), only the lines that matter.
 * No URLs or links; Rancher builds navigation itself.

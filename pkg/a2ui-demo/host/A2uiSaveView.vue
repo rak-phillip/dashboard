@@ -1,0 +1,132 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useStore } from 'vuex';
+import { RcButton } from '@components/RcButton';
+import { RcModal } from '@components/RcModal';
+import { Banner } from '@components/Banner';
+import { LabeledInput } from '@components/Form/LabeledInput';
+import { useI18n } from '@shell/composables/useI18n';
+import type { DashboardA2uiHost } from './use-dashboard-a2ui-host';
+import type { SavedView } from './saved-views';
+
+// Keeps the surface drawn by `messages` as a saved view in `namespace`.
+const props = defineProps<{
+  host: DashboardA2uiHost;
+  messages: readonly unknown[];
+  namespace?: string;
+  prompt?: string;
+  source: string;
+}>();
+
+const emit = defineEmits<{ saved: [view: SavedView] }>();
+
+const { t } = useI18n(useStore());
+const open = ref(false);
+const title = ref('');
+const saving = ref(false);
+const error = ref<string>();
+const saved = ref<string>();
+
+// The first titled component (usually a Section) names the view; otherwise the prompt does.
+const suggestedTitle = computed(() => {
+  const components = props.messages.flatMap((m) => (m as { updateComponents?: { components?: { title?: unknown }[] } })?.updateComponents?.components ?? []);
+  const titled = components.find((c) => typeof c.title === 'string' && c.title.trim());
+
+  return String(titled?.title ?? props.prompt ?? '').slice(0, 80);
+});
+
+function start() {
+  title.value = suggestedTitle.value;
+  error.value = undefined;
+  open.value = true;
+}
+
+async function save() {
+  if (!props.namespace || !title.value.trim() || saving.value) {
+    return;
+  }
+  saving.value = true;
+  error.value = undefined;
+  try {
+    const view = await props.host.views.save({
+      namespace: props.namespace, title: title.value.trim(), prompt: props.prompt, source: props.source, messages: [...props.messages]
+    });
+
+    saved.value = view.title;
+    open.value = false;
+    emit('saved', view);
+  } catch (e) {
+    error.value = (e as { message?: string })?.message ?? String(e);
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="save-view">
+    <RcButton
+      variant="secondary"
+      size="small"
+      :disabled="!namespace || !messages.length"
+      data-testid="a2ui-save-view"
+      @click="start"
+    >
+      {{ t('a2uiDemo.views.save') }}
+    </RcButton>
+    <span
+      v-if="saved"
+      class="saved"
+      role="status"
+    >{{ t('a2uiDemo.views.saved', { title: saved, namespace }, true) }}</span>
+    <RcModal
+      :show="open"
+      :title="t('a2uiDemo.views.saveTitle')"
+      :click-to-close="!saving"
+      @close="!saving && (open = false)"
+    >
+      <p>{{ t('a2uiDemo.views.saveNotice', { namespace }, true) }}</p>
+      <LabeledInput
+        v-model:value="title"
+        :label="t('a2uiDemo.views.name')"
+        :require-dirty="false"
+        mode="edit"
+      />
+      <Banner
+        v-if="error"
+        color="error"
+        :label="t('a2uiDemo.views.saveFailed', { detail: error }, true)"
+      />
+      <template #actions="{ close }">
+        <RcButton
+          variant="secondary"
+          :disabled="saving"
+          @click="close()"
+        >
+          {{ t('a2uiDemo.review.cancel') }}
+        </RcButton>
+        <RcButton
+          variant="primary"
+          :disabled="saving || !title.trim()"
+          data-testid="a2ui-save-view-confirm"
+          @click="save"
+        >
+          {{ t('a2uiDemo.views.save') }}
+        </RcButton>
+      </template>
+    </RcModal>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.save-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.saved {
+  color: var(--muted);
+}
+</style>

@@ -8,3 +8,6 @@ export type { ClusterClient } from './cluster-client';
 export { default as A2uiHostDialogs } from './A2uiHostDialogs.vue';
 export { default as A2uiRolloutCard } from './A2uiRolloutCard.vue';
 export { DEMO_INGRESS_DOMAIN } from './demo-config';
+export { default as A2uiSaveView } from './A2uiSaveView.vue';
+export { createSavedViews } from './saved-views';
+export type { SavedView, SavedViews } from './saved-views';
