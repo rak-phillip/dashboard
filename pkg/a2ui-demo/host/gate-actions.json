@@ -35,5 +35,19 @@
       "Prefill every field from the request and sensible defaults, and say in one short Text which values you chose and why. Leave out a field the user fixed in their request only if you show its value as Text instead.",
       "One Button with the review_create action. Never claim anything was created."
     ]
+  },
+  {
+    "name": "review_app",
+    "summary": "Dashboard deploys a self-hosted app (for example a media server, a Git forge or a password manager) from an app description you put in the data model. It compiles the description into a Secret for secret settings, a PersistentVolumeClaim per persistent path, a Deployment, a ClusterIP Service for the ports and, for a web UI, an Ingress. Kubernetes dry-runs them all, the user reviews one preview, and nothing is created until they confirm.",
+    "context": {
+      "app": "{\"@path\": \"/app\"}: the app description in the data model, with these fields: name (a lowercase DNS label, up to 42 characters, not taken by an existing workload), image (an exact image and a tag you are confident exists), replicas (1 unless the app supports more; apps with persistent storage usually run one), ports (a list of {\"name\": short lowercase name, \"port\": the container port}), web (the name of the port that serves the browser UI, if any), env (a list of {\"name\", \"value\"} plain settings the app needs, such as data and media paths), secrets (a list of {\"name\"} settings whose values are secret, such as an encryption key, an admin password or an API token), and storage (a list of {\"path\", \"size\" such as \"1Gi\" or \"512Mi\", \"persistent\": true for data that must survive restarts, false for cache or scratch space})"
+    },
+    "rules": [
+      "Use review_app when the user asks to deploy an application that needs settings, storage or a secret. Use review_create only for a single stateless container.",
+      "Fill /app from what you know about the image: its documented ports, configuration variables, data and media paths, and which values are secret. Prefer the app's own defaults, and set paths in env to match the storage paths.",
+      "Show one Section titled after the app with a short Text listing what will be created and why. Let the user edit what is theirs to decide: the name and each storage size as TextFields bound into /app (for example /app/storage/0/size), and anything the request left open.",
+      "Never put a secret value in the data model or in a TextField (not even variant \"obscured\"). For each entry in secrets, show a SecretField (Rancher Dashboard catalog) with \"name\" set to that setting's name; its value stays in the user's browser. If the app generates a value itself on first start (for example an admin account created in its web UI), say so instead of asking for it.",
+      "One Button with the review_app action. Never claim anything was created; after the user confirms, Dashboard shows the rollout and a link to the web UI."
+    ]
   }
 ]

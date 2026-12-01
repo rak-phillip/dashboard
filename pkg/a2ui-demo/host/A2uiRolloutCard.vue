@@ -9,7 +9,7 @@ import type { DashboardA2uiHost } from './use-dashboard-a2ui-host';
 // Progress of the rollout after a confirmed write, with links to what the write touched.
 const props = defineProps<{ host: DashboardA2uiHost }>();
 const {
-  rollout, rolloutPercent, rolloutText, writtenLinks, isCreate
+  rollout, rolloutPercent, rolloutText, writtenLinks, isCreate, appUrl
 } = props.host;
 const { t } = useI18n(useStore());
 </script>
@@ -62,11 +62,18 @@ const { t } = useI18n(useStore());
       {{ rolloutText }}
     </p>
     <p
-      v-if="writtenLinks.length"
+      v-if="writtenLinks.length || appUrl"
       class="rollout-links"
       data-testid="a2ui-live-written-links"
     >
       <span>{{ t('a2uiDemo.live.openInDashboard') }}</span>
+      <a
+        v-if="appUrl"
+        :href="appUrl"
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        data-testid="a2ui-live-open-app"
+      >{{ t('a2uiDemo.live.openApp', { name: rollout.status.value?.name ?? '' }, true) }}</a>
       <router-link
         v-for="link in writtenLinks"
         :key="link.key"

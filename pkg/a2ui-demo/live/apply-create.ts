@@ -1,9 +1,18 @@
 import { RESOURCE_TYPES } from './cluster-tools';
-import type { CreatePlan } from './create-plan';
 
 type Json = Record<string, any>;
 
-export type ValidCreatePlan = Extract<CreatePlan, { ok: true }>;
+/** Any plan with resources to create, in order: the fixed template (review_create) or an app spec (review_app). */
+export interface ValidCreatePlan { resources: Json[] }
+
+// Kinds Dashboard may create. Kept apart from RESOURCE_TYPES, which also drives the model's read
+// tools, so adding Secret here never makes Secrets readable by the model.
+const CREATE_TYPES: Record<string, string> = {
+  ...RESOURCE_TYPES,
+  Secret:                'secret',
+  PersistentVolumeClaim: 'persistentvolumeclaim',
+  Ingress:               'networking.k8s.io.ingress',
+};
 
 /** App-owned create callback, wired to Dashboard's store with the user's session; never exposed to the model. */
 export type ClusterPost = (type: string, manifest: Json, options: { dryRun: boolean }) => Promise<Json>;
@@ -36,7 +45,7 @@ async function createAll(post: ClusterPost, plan: ValidCreatePlan, dryRun: boole
   const created: string[] = [];
 
   for (const manifest of plan.resources) {
-    const type = RESOURCE_TYPES[manifest.kind];
+    const type = CREATE_TYPES[manifest.kind];
 
     if (!type) {
       return {

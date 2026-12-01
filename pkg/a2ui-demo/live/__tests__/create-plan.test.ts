@@ -1,11 +1,11 @@
-import { CREATED_BY_LABEL, planCreate } from '../create-plan';
-import { applyCreate, dryRunCreate, type ValidCreatePlan } from '../apply-create';
+import { CREATED_BY_LABEL, planCreate, type CreatePlan } from '../create-plan';
+import { applyCreate, dryRunCreate } from '../apply-create';
 
 const FORM = {
   name: 'web', image: 'nginxinc/nginx-unprivileged:1.27-alpine', replicas: '2', port: '8080', expose: ['yes']
 };
 
-function valid(context: Record<string, unknown> = FORM): ValidCreatePlan {
+function valid(context: Record<string, unknown> = FORM): Extract<CreatePlan, { ok: true }> {
   const plan = planCreate(context, 'a2ui-demo');
 
   if (!plan.ok) {

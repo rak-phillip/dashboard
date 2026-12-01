@@ -1,7 +1,8 @@
-import { defineComponent, nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import { GATE_ACTION_NAMES, useDashboardA2uiHost, type DashboardA2uiHost } from '../use-dashboard-a2ui-host';
+import { useSecretValues, type SecretValues } from '../../rancher-catalog/secret-values';
 import { readFileSync } from 'fs';
 import path from 'path';
 
@@ -27,17 +28,30 @@ function action(name: string, context: Record<string, unknown> = {}): ActionPayl
 
 function mountHost(namespace = 'a2ui-demo') {
   let host: DashboardA2uiHost | undefined;
+  let secrets: SecretValues | undefined;
   const log = jest.fn();
-
-  mount(defineComponent({
+  // Stands in for a SecretField: a child of the host that reaches the secret values by injection.
+  const Field = defineComponent({
     setup() {
-      host = useDashboardA2uiHost({ namespace: () => namespace, onLog: log });
+      secrets = useSecretValues();
 
       return () => null;
     },
+  });
+
+  mount(defineComponent({
+    setup() {
+      host = useDashboardA2uiHost({
+        namespace: () => namespace, onLog: log, ingressDomain: '34.222.0.206.nip.io'
+      });
+
+      return () => h(Field);
+    },
   }));
 
-  return { host: host as DashboardA2uiHost, log };
+  return {
+    host: host as DashboardA2uiHost, secrets: secrets as SecretValues, log
+  };
 }
 
 const nginx = {
@@ -147,5 +161,71 @@ describe('useDashboardA2uiHost', () => {
     await flush();
 
     expect({ ok: host.create.plan.value?.ok, requests: mockStore.dispatch.mock.calls.length }).toStrictEqual({ ok: false, requests: 0 });
+  });
+
+  describe('review_app', () => {
+    const app = {
+      name:    'navidrome',
+      image:   'deluan/navidrome:0.58.0',
+      ports:   [{ name: 'http', port: 4533 }],
+      web:     'http',
+      env:     [{ name: 'ND_MUSICFOLDER', value: '/music' }],
+      secrets: [{ name: 'ND_PASSWORDENCRYPTIONKEY' }],
+      storage: [{
+        path: '/data', size: '1Gi', persistent: true
+      }],
+    };
+
+    it('builds the Secret from the value typed in the browser, not from the action', async() => {
+      const { host, secrets } = mountHost();
+
+      secrets.set('ND_PASSWORDENCRYPTIONKEY', 'typed-in-browser');
+      host.onAction(action('review_app', { app }));
+      await flush();
+
+      const secret = mockStore.dispatch.mock.calls.map(([, req]) => req.data).find((r) => r.kind === 'Secret');
+
+      expect(secret.stringData).toStrictEqual({ ND_PASSWORDENCRYPTIONKEY: 'typed-in-browser' });
+    });
+
+    it('rejects the review until every secret is filled in, without asking Kubernetes', async() => {
+      const { host } = mountHost();
+
+      host.onAction(action('review_app', { app }));
+      await flush();
+
+      expect({ reason: (host.create.plan.value as { reason?: string }).reason, requests: mockStore.dispatch.mock.calls.length }).toStrictEqual({ reason: 'secretMissing', requests: 0 });
+    });
+
+    it('dry-runs Secret, PVC, Deployment, Service and Ingress in order', async() => {
+      const { host, secrets } = mountHost();
+
+      secrets.set('ND_PASSWORDENCRYPTIONKEY', 'k');
+      host.onAction(action('review_app', { app }));
+      await flush();
+
+      expect(mockStore.dispatch.mock.calls.map(([, req]) => req.url)).toStrictEqual([
+        '/v1/secret?dryRun=All',
+        '/v1/persistentvolumeclaim?dryRun=All',
+        '/v1/apps.deployment?dryRun=All',
+        '/v1/service?dryRun=All',
+        '/v1/networking.k8s.io.ingress?dryRun=All',
+      ]);
+    });
+
+    it('forgets the secret values and offers the web UI after the create', async() => {
+      const { host, secrets } = mountHost();
+
+      secrets.set('ND_PASSWORDENCRYPTIONKEY', 'k');
+      host.onAction(action('review_app', { app }));
+      await flush();
+      const confirming = host.create.confirm();
+
+      await flush();
+      host.rollout.stop();
+      await confirming;
+
+      expect({ secrets: secrets.snapshot(), url: host.appUrl.value }).toStrictEqual({ secrets: {}, url: 'http://navidrome.a2ui-demo.34.222.0.206.nip.io/' });
+    });
   });
 });

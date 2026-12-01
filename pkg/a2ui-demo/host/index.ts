@@ -7,3 +7,4 @@ export { createClusterClient } from './cluster-client';
 export type { ClusterClient } from './cluster-client';
 export { default as A2uiHostDialogs } from './A2uiHostDialogs.vue';
 export { default as A2uiRolloutCard } from './A2uiRolloutCard.vue';
+export { DEMO_INGRESS_DOMAIN } from './demo-config';

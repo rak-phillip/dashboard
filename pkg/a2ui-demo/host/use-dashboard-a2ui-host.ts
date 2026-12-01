@@ -2,11 +2,14 @@ import { computed, ref, shallowRef } from 'vue';
 import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
-import { dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog } from '../rancher-catalog';
+import {
+  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideSecretValues, rancherVueCatalog
+} from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
 import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { planCreate, type CreatePlan } from '../live/create-plan';
+import { compileApp, isAppPlan, type AppPlan } from '../live/app-plan';
 import { applyCreate, dryRunCreate } from '../live/apply-create';
 import type { LogEntry } from '../pages/types';
 import { createClusterClient } from './cluster-client';
@@ -23,6 +26,12 @@ export interface DashboardA2uiHostOptions {
   namespace: () => string | undefined;
   /** Receives one entry per review step, for a host that shows an event log. */
   onLog?: (entry: LogEntry) => void;
+  /**
+   * Public DNS suffix for the Ingress of an app's web port (review_app), for example
+   * 34.222.0.206.nip.io. Nothing in a cluster knows its public address, so it's configuration;
+   * without it apps get a Service but no Ingress.
+   */
+  ingressDomain?: string;
 }
 
 /**
@@ -30,7 +39,7 @@ export interface DashboardA2uiHostOptions {
  * learn them from gate-actions.json, and a test keeps the two lists in step. `review_patch` is
  * the replay fixture's older name for `review_change`.
  */
-export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_patch'];
+export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_app', 'review_patch'];
 
 /**
  * What a Dashboard page needs to host agent-generated UI: the catalogs, live resource status,
@@ -46,6 +55,11 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
 
   provideLiveResourceStatus(createStoreResourceResolver(store));
 
+  // What SecretFields hold: read when a Secret is built, cleared after the create.
+  const secretValues = createSecretValues();
+
+  provideSecretValues(secretValues);
+
   const namespaceFor = (action: ActionPayload) => {
     const context = (action.context ?? {}) as Record<string, unknown>;
 
@@ -58,7 +72,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const targetKey = (kind: string, ns: string, name: string) => `${ kind }/${ ns }/${ name }`;
   const isTargetApplied = (kind: string, ns: string, name: string) => appliedTargets.value.includes(targetKey(kind, ns, name));
   // The last confirmed write, so the rollout card can word it and link to what it touched.
-  const lastWrite = ref<{ type: 'change' | 'create'; resources: { kind: string; namespace: string; name: string }[] }>();
+  const lastWrite = ref<{ type: 'change' | 'create'; resources: { kind: string; namespace: string; name: string }[]; url?: string }>();
 
   const review = shallowRef<ChangePlan>();
   const reviewOpen = ref(false);
@@ -67,7 +81,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const applying = ref(false);
   const applyError = ref<string>();
 
-  const creation = shallowRef<CreatePlan>();
+  const creation = shallowRef<CreatePlan | AppPlan>();
   const createOpen = ref(false);
   const createValidation = ref<Validation>();
   const createValidationError = ref<string>();
@@ -77,7 +91,9 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   let rolloutNamespace = '';
   let lastRolloutKey = '';
   const rollout = useRolloutTracker({
-    poll: (kind, name) => toolsFor(rolloutNamespace).getWorkloadRaw(kind, name),
+    // An app's first rollout includes pulling its image and binding new volumes.
+    timeoutMs: 240_000,
+    poll:      (kind, name) => toolsFor(rolloutNamespace).getWorkloadRaw(kind, name),
     onUpdate(next) {
       const key = `${ next.ready }/${ next.desired }/${ next.updated }/${ next.complete }`;
 
@@ -206,9 +222,23 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   }
 
   /** Builds manifests from the agent's form values in this namespace, then has Kubernetes dry-run them. */
-  async function openCreate(action: ActionPayload) {
+  function openCreate(action: ActionPayload) {
     const context = (action.context ?? {}) as Record<string, unknown>;
-    const plan = planCreate(context, namespaceFor(action));
+
+    return reviewResources(context, planCreate(context, namespaceFor(action)));
+  }
+
+  /** Compiles the app spec (and the browser-held secret values) into resources, then dry-runs them. */
+  function openApp(action: ActionPayload) {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+
+    return reviewResources(context, compileApp(context.app, {
+      namespace: namespaceFor(action), secretValues: secretValues.snapshot(), ingressDomain: options.ingressDomain
+    }));
+  }
+
+  async function reviewResources(context: Record<string, unknown>, plan: CreatePlan | AppPlan) {
+    const rejected = (reason: string, detail?: string) => t(`a2uiDemo.${ isAppPlan(plan) ? 'app' : 'create' }.rejected.${ reason }`, { detail: detail ?? '' }, true);
 
     createError.value = undefined;
     createValidation.value = undefined;
@@ -217,7 +247,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     createOpen.value = true;
     log({
       kind:    'review',
-      summary: plan.ok ? t('a2uiDemo.create.planned', { name: plan.spec.name, count: plan.resources.length }, true) : t(`a2uiDemo.create.rejected.${ plan.reason }`, {}, true),
+      summary: plan.ok ? t('a2uiDemo.create.planned', { name: plan.spec.name, count: plan.resources.length }, true) : rejected(plan.reason, 'detail' in plan ? plan.detail : undefined),
       details: [JSON.stringify(context, null, 2)],
     });
 
@@ -289,8 +319,10 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       resources: plan.resources.map((r) => ({
         kind: r.kind, namespace: r.metadata.namespace, name: r.metadata.name
       })),
+      url: 'url' in plan ? plan.url : undefined,
     };
-    await trackRollout(target, result.results[0]?.metadata?.generation ?? 1);
+    secretValues.clear();
+    await trackRollout(target, result.results[plan.resources.findIndex((r) => r.kind === 'Deployment')]?.metadata?.generation ?? 1);
   }
 
   function closeReview() {
@@ -317,6 +349,10 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       return true;
     case 'review_create':
       openCreate(action);
+
+      return true;
+    case 'review_app':
+      openApp(action);
 
       return true;
     default:
@@ -380,6 +416,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     rolloutText,
     writtenLinks,
     isCreate:   computed(() => lastWrite.value?.type === 'create'),
+    appUrl:     computed(() => lastWrite.value?.url),
     hasWritten: computed(() => appliedTargets.value.length > 0),
     change:     {
       plan: review, open: reviewOpen, validation, validationError, applying, applyError, confirm: confirmPatch, close: closeReview

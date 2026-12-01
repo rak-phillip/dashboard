@@ -78,6 +78,34 @@ a2uiDemo:
       forbidden: 'You are not allowed to create {resource}. Created before the failure: {created}. {detail}'
       invalid: 'Kubernetes rejected {resource}: {detail} Created before the failure: {created}.'
       error: 'Creating {resource} failed: {detail} Created before the failure: {created}.'
+  app:
+    notice: The agent only described the app. Dashboard compiled these resources from that description in this namespace, with secret values you typed in this browser; nothing is created until you confirm.
+    summary: 'Create {name} in {namespace} from {image}: {resources}.'
+    rule:
+      labels: 'Every resource goes in {namespace} and carries the label app={name}.'
+      secret: 'Secret {name} holds {keys}, typed in this browser and never sent to the agent; the container reads them through secretKeyRef.'
+      persistent: '{path} is kept on PersistentVolumeClaim {claim} ({size}, ReadWriteOnce). Its volume binds when the pod is scheduled.'
+      recreate: 'A ReadWriteOnce volume can only be attached to one pod, so updates stop the old pod before starting the new one (Recreate).'
+      scratch: '{path} is scratch space ({size}), emptied when the pod restarts.'
+      service: 'A ClusterIP Service selects the pods by their app label and serves {ports}.'
+      ingress: 'An Ingress serves the {port} port at http://{host}/.'
+      noIngressDomain: 'The {port} port has a web UI, but no ingress domain is configured, so it is only reachable inside the cluster.'
+    rejected:
+      notObject: The agent sent no app description.
+      invalidName: '"{detail}" is not a valid name: use lowercase letters, digits and dashes, up to 42 characters.'
+      invalidImage: '"{detail}" is not a valid container image reference.'
+      invalidReplicas: Replicas must be a whole number from 1 to 10.
+      invalidPorts: 'Each port needs a short lowercase name and a number from 1 to 65535, with no duplicates.'
+      invalidWeb: 'The web UI port "{detail}" is not one of the app''s ports.'
+      invalidEnv: 'The setting "{detail}" has an invalid name or a value over 4 KB.'
+      invalidSecrets: 'The secret setting "{detail}" has an invalid name.'
+      duplicateSetting: The same setting is listed twice.
+      invalidStorage: 'Storage "{detail}" needs an absolute path and a size such as 512Mi or 10Gi, up to 100Gi.'
+      tooMany: The app asks for more ports, settings or volumes than this demo allows.
+      secretMissing: 'Fill in the secret "{detail}" before reviewing.'
+  secretField:
+    note: Stays in this browser; the agent never sees it.
+    unavailable: Not available on this page
   log:
     step: '{label} ({count} messages)'
     review: 'Review requested for port {port}: {outcome}'
@@ -124,6 +152,7 @@ a2uiDemo:
     preCreateSnapshot: Form before creating (snapshot)
     createSuccessBanner: 'Created: Deployment {name} in {namespace} is {ready}/{desired} ready.'
     openInDashboard: 'Open:'
+    openApp: 'Open {name}'
     rolloutStarting: Waiting for the rollout to start…
     rolloutProgress: 'Rolling out {name}: {ready}/{desired} ready ({updated} updated)'
     rolloutComplete: 'Rollout complete: {name} is {ready}/{desired} ready'

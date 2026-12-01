@@ -104,6 +104,31 @@
       "required": [
         "children"
       ]
+    },
+    "SecretField": {
+      "type": "object",
+      "description": "A password input for one secret setting (an API key, an encryption key, an admin password). Its value stays in the user's browser: it is never written to the data model, never sent back to you in an action, and Dashboard puts it into a Kubernetes Secret only after the user confirms. Use it for every secret a form asks for, never a TextField.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The setting it fills: the environment variable name listed under the app's secrets, for example ND_PASSWORDENCRYPTIONKEY."
+        },
+        "label": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Short label, for example \"Password encryption key\"."
+        },
+        "description": {
+          "type": "string",
+          "description": "One sentence on what the value is for or how to choose it."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "name"
+      ]
     }
   }
 }

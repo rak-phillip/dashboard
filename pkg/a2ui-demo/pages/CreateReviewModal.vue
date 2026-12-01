@@ -9,10 +9,11 @@ import { RcCodeMirror } from '@components/RcCodeMirror';
 import { useI18n } from '@shell/composables/useI18n';
 import { reviewCopy } from '../live/cluster-tools';
 import type { CreatePlan } from '../live/create-plan';
+import { isAppPlan, redactSecret, type AppPlan } from '../live/app-plan';
 
 const props = defineProps<{
   show: boolean;
-  plan?: CreatePlan;
+  plan?: CreatePlan | AppPlan;
   validation?: 'pending' | 'valid' | 'invalid';
   validationError?: string;
   applying?: boolean;
@@ -26,9 +27,29 @@ const emit = defineEmits<{
 
 const { t } = useI18n(useStore());
 
+const isApp = computed(() => isAppPlan(props.plan));
+
+// For an app spec, the rules Dashboard applied, one line each, so the user sees why each resource exists.
+const rules = computed(() => (props.plan?.ok && 'rules' in props.plan ? props.plan.rules : []).map((rule) => t(`a2uiDemo.app.rule.${ rule.key }`, rule.params, true)));
+
+const rejection = computed(() => {
+  if (!props.plan || props.plan.ok) {
+    return '';
+  }
+
+  return t(`a2uiDemo.${ isApp.value ? 'app' : 'create' }.rejected.${ props.plan.reason }`, { detail: 'detail' in props.plan ? props.plan.detail ?? '' : '' }, true);
+});
+
 const summary = computed(() => {
   if (!props.plan?.ok) {
     return '';
+  }
+  if (isAppPlan(props.plan)) {
+    const { spec, resources } = props.plan;
+
+    return t('a2uiDemo.app.summary', {
+      name: spec.name, namespace: spec.namespace, image: spec.image, resources: resources.map((r) => r.kind).join(', ')
+    }, true);
   }
   const { spec } = props.plan;
 
@@ -44,7 +65,8 @@ const previews = computed(() => {
   }
 
   return (props.plan.dryRun ?? props.plan.resources).map((resource) => {
-    const copy = reviewCopy(resource);
+    // A dry-run Secret comes back with its values base64-encoded in `data`; never show them.
+    const copy = reviewCopy(redactSecret(resource));
 
     // A dry run returns placeholder cluster IPs; the real Service gets different ones.
     if (copy.kind === 'Service' && copy.spec) {
@@ -74,7 +96,7 @@ const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid
     <Banner
       class="review-banner"
       color="warning"
-      :label="t('a2uiDemo.create.notice', {}, true)"
+      :label="t(isApp ? 'a2uiDemo.app.notice' : 'a2uiDemo.create.notice', {}, true)"
     />
     <Banner
       v-if="applyError"
@@ -85,6 +107,18 @@ const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid
     />
     <template v-if="plan?.ok">
       <p>{{ summary }}</p>
+      <ul
+        v-if="rules.length"
+        class="rules"
+        data-testid="a2ui-demo-create-rules"
+      >
+        <li
+          v-for="rule in rules"
+          :key="rule"
+        >
+          {{ rule }}
+        </li>
+      </ul>
       <Banner
         v-if="validation"
         class="review-banner"
@@ -114,7 +148,7 @@ const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid
       v-else-if="plan"
       class="review-banner"
       color="error"
-      :label="t(`a2uiDemo.create.rejected.${ plan.reason }`, {}, true)"
+      :label="rejection"
     />
 
     <template #actions="{ close }">
@@ -142,6 +176,11 @@ const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid
 // Banner carries its own vertical margin, which stacks with RcModal's section gap.
 .review-banner {
   margin: 0;
+}
+
+.rules {
+  margin: 0;
+  padding-left: 20px;
 }
 
 .preview {

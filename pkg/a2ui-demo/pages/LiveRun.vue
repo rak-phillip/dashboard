@@ -10,7 +10,9 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { createClusterTools } from '../live/cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
-import { A2uiHostDialogs, A2uiRolloutCard, createClusterClient, useDashboardA2uiHost } from '../host';
+import {
+  A2uiHostDialogs, A2uiRolloutCard, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+} from '../host';
 import EventLog from './EventLog.vue';
 import type { LogEntry } from './types';
 
@@ -29,8 +31,9 @@ const surfaces = ref<HTMLElement>();
 
 // Catalogs, live status and the write gate (review_change, review_create) are shared with Liz.
 const host = useDashboardA2uiHost({
-  namespace: () => namespace.value,
-  onLog:     (entry) => log.value.push(entry),
+  namespace:     () => namespace.value,
+  onLog:         (entry) => log.value.push(entry),
+  ingressDomain: DEMO_INGRESS_DOMAIN,
 });
 
 // The relay's read-only tools run here, redacted and limited to the page's namespace.
