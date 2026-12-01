@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, watch } from 'vue';
+import {
+  computed, onMounted, ref, shallowRef, watch
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
 import { LabeledInput } from '@components/Form/LabeledInput';
+import Tabbed from '@shell/components/Tabbed/index.vue';
+import Tab from '@shell/components/Tabbed/Tab.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import {
@@ -33,22 +37,11 @@ const viewRun = ref(0);
 const loading = ref(false);
 const error = ref<string>();
 
-const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
+// Direct side-nav view route renders full-width; the Views overview page uses Dashboard's side-tabs.
+const singleViewMode = computed(() => !!props.selectedViewId);
+const tabsKey = computed(() => views.value.map((v) => v.id).join(','));
 
-function openView(view: SavedView) {
-  opened.value = view;
-  if (route.params.viewId !== view.id || route.params.namespace !== view.namespace) {
-    router.replace({
-      name:   SAVED_VIEW_ROUTE,
-      params: {
-        cluster:   route.params.cluster,
-        product:   EXPLORER,
-        namespace: view.namespace,
-        viewId:    view.id,
-      },
-    });
-  }
-}
+const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
 
 async function refresh() {
   loading.value = true;
@@ -59,8 +52,8 @@ async function refresh() {
 
     if (props.selectedViewId) {
       opened.value = views.value.find((v) => v.id === props.selectedViewId);
-    } else if (opened.value && !views.value.some((v) => v.id === opened.value?.id)) {
-      opened.value = undefined;
+    } else if (!opened.value || !views.value.some((v) => v.id === opened.value?.id)) {
+      opened.value = views.value[0];
     }
   } catch (e) {
     error.value = (e as { message?: string })?.message ?? String(e);
@@ -104,7 +97,7 @@ watch(() => [props.selectedNamespace, props.selectedViewId] as const, async([nex
       await refresh();
     }
   } else {
-    opened.value = undefined;
+    opened.value = views.value[0];
   }
 });
 
@@ -114,6 +107,7 @@ onMounted(refresh);
 <template>
   <div class="views-run">
     <form
+      v-if="!singleViewMode"
       class="filter"
       @submit.prevent="refresh"
     >
@@ -137,53 +131,50 @@ onMounted(refresh);
       color="error"
       :label="t('a2uiDemo.views.listFailed', { detail: error }, true)"
     />
-    <div class="panes">
-      <nav
-        class="list"
-        :aria-label="t('a2uiDemo.views.listLabel')"
+    <A2uiRolloutCard :host="host" />
+    <SavedViewSurface
+      v-if="singleViewMode && opened"
+      :key="`${ opened.id }-${ viewRun }`"
+      :view="opened"
+      :host="host"
+      @regenerate="opened.prompt && emit('regenerate', { namespace: opened.namespace, prompt: opened.prompt })"
+      @remove="opened && remove(opened)"
+      @reset="viewRun++"
+      @saved="refresh"
+    />
+    <Tabbed
+      v-else-if="views.length"
+      :key="tabsKey"
+      class="views-tabs"
+      :side-tabs="true"
+      :use-hash="false"
+      :show-extension-tabs="false"
+      :default-tab="opened?.id || views[0]?.id"
+    >
+      <Tab
+        v-for="(view, index) in views"
+        :key="view.id"
+        :name="view.id"
+        :label="view.title"
+        :weight="views.length - index"
       >
-        <p
-          v-if="!views.length && !loading"
-          class="empty"
-        >
-          {{ t('a2uiDemo.views.empty', { namespace }, true) }}
-        </p>
-        <RcButton
-          v-for="view in views"
-          :key="view.id"
-          variant="ghost"
-          class="entry"
-          :class="{ active: opened?.id === view.id }"
-          :aria-current="opened?.id === view.id || undefined"
-          data-testid="a2ui-view-entry"
-          @click="openView(view)"
-        >
-          <span class="entry-text">
-            <span class="entry-title">{{ view.title }}</span>
-            <span class="entry-meta">{{ new Date(view.createdAt).toLocaleString() }} · {{ view.source }}</span>
-          </span>
-        </RcButton>
-      </nav>
-      <div class="view">
-        <A2uiRolloutCard :host="host" />
         <SavedViewSurface
-          v-if="opened"
-          :key="`${ opened.id }-${ viewRun }`"
-          :view="opened"
+          :key="`${ view.id }-${ viewRun }`"
+          :view="view"
           :host="host"
-          @regenerate="opened.prompt && emit('regenerate', { namespace: opened.namespace, prompt: opened.prompt })"
-          @remove="opened && remove(opened)"
+          @regenerate="view.prompt && emit('regenerate', { namespace: view.namespace, prompt: view.prompt })"
+          @remove="remove(view)"
           @reset="viewRun++"
           @saved="refresh"
         />
-        <p
-          v-else-if="views.length"
-          class="empty"
-        >
-          {{ t('a2uiDemo.views.pick') }}
-        </p>
-      </div>
-    </div>
+      </Tab>
+    </Tabbed>
+    <p
+      v-else-if="!loading"
+      class="empty"
+    >
+      {{ t('a2uiDemo.views.empty', { namespace }, true) }}
+    </p>
     <A2uiHostDialogs :host="host" />
   </div>
 </template>
@@ -193,53 +184,16 @@ onMounted(refresh);
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 16px;
 
   .namespace {
     flex: 0 0 240px;
   }
 }
 
-.panes {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(0, 3fr);
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.entry {
-  justify-content: flex-start;
-  height: auto;
-  text-align: left;
-
-  &.active {
-    outline: 1px solid var(--primary);
-  }
-}
-
-.entry-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 0;
-}
-
-.entry-title {
-  font-weight: 600;
-}
-
-.entry-meta,
-.empty {
-  color: var(--muted);
-}
-
 .empty {
   margin: 0;
+  color: var(--muted);
 }
 
 .rollout-card {

@@ -28,7 +28,7 @@ export default function(extension: IPlugin) {
   extension.extendProduct(EXPLORER, [demoGroup]);
   extension.addRoute({
     name:      SAVED_VIEW_ROUTE,
-    path:      'c/:cluster/explorer/a2ui-views/:namespace/:viewId',
+    path:      'c/:cluster/explorer/a2ui-view/:namespace/:viewId',
     params:    { product: EXPLORER },
     meta:      { product: EXPLORER },
     component: () => import('./pages/ViewsPage.vue'),

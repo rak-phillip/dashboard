@@ -119,7 +119,7 @@ a2uiDemo:
     listFailed: 'Could not list saved views: {detail}'
     empty: 'No saved views in {namespace} yet. Save one from Live mode or from Liz.'
     pick: Pick a view to open it.
-    meta: 'Generated {createdAt} on the {source} in {namespace}'
+    meta: 'Generated {createdAt} in {namespace} · {source}'
     regenerate: Regenerate
     backToSaved: Back to saved
     delete: Delete
