@@ -31,7 +31,6 @@ function update(next: string) {
       :label="label || name"
       :value="value"
       type="password"
-      :sub-label="description"
       :disabled="!secretValues || !name"
       :placeholder="secretValues ? undefined : t('a2uiDemo.secretField.unavailable', {}, true)"
       :require-dirty="false"
@@ -39,6 +38,13 @@ function update(next: string) {
       mode="edit"
       @update:value="update"
     />
+    <!-- Plain paragraphs: LabeledInput's sub-label overlapped whatever followed it (gap log C31). -->
+    <p
+      v-if="description"
+      class="secret-note"
+    >
+      {{ description }}
+    </p>
     <p class="secret-note">
       {{ t('a2uiDemo.secretField.note', {}, true) }}
     </p>

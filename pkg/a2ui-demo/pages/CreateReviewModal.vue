@@ -66,7 +66,13 @@ const previews = computed(() => {
 
   return (props.plan.dryRun ?? props.plan.resources).map((resource) => {
     // A dry-run Secret comes back with its values base64-encoded in `data`; never show them.
-    const copy = reviewCopy(redactSecret(resource));
+    const redacted = redactSecret(resource);
+    const copy = reviewCopy(redacted);
+
+    // reviewCopy keeps workload fields only; show a Secret's type and (masked) keys instead.
+    const shown = redacted.kind === 'Secret' ? {
+      apiVersion: copy.apiVersion, kind: copy.kind, metadata: copy.metadata, type: redacted.type, data: redacted.data ?? redacted.stringData
+    } : copy;
 
     // A dry run returns placeholder cluster IPs; the real Service gets different ones.
     if (copy.kind === 'Service' && copy.spec) {
@@ -76,7 +82,7 @@ const previews = computed(() => {
 
     return {
       title: `${ resource.kind } ${ resource.metadata?.namespace }/${ resource.metadata?.name }`,
-      yaml:  jsyaml.dump(copy),
+      yaml:  jsyaml.dump(shown),
     };
   });
 });
