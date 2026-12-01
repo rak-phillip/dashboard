@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { onMounted, ref, shallowRef } from 'vue';
+import { useStore } from 'vuex';
+import { useI18n } from '@shell/composables/useI18n';
+import { DEMO_INGRESS_DOMAIN, useDashboardA2uiHost, A2uiHostDialogs, A2uiRolloutCard } from '../host';
+import { CLUSTER_VIEWS_NAMESPACE, type SavedView } from '../host/saved-views';
+import PinnedView from './PinnedView.vue';
+
+// The cluster dashboard card: every view pinned there, drawn live without a model call.
+const { t } = useI18n(useStore());
+const host = useDashboardA2uiHost({ namespace: () => undefined, ingressDomain: DEMO_INGRESS_DOMAIN });
+const views = shallowRef<SavedView[]>([]);
+const loaded = ref(false);
+const error = ref<string>();
+
+onMounted(async() => {
+  try {
+    views.value = await host.views.listPinnedToClusterDashboard();
+  } catch (e) {
+    error.value = (e as { message?: string })?.message ?? String(e);
+  } finally {
+    loaded.value = true;
+  }
+});
+</script>
+
+<template>
+  <div
+    class="pinned-views-card"
+    data-testid="a2ui-pinned-views-card"
+  >
+    <p
+      v-if="error"
+      class="note"
+    >
+      {{ t('a2uiDemo.views.listFailed', { detail: error }, true) }}
+    </p>
+    <p
+      v-else-if="loaded && !views.length"
+      class="note"
+    >
+      {{ t('a2uiDemo.views.noPinnedCluster', { namespace: CLUSTER_VIEWS_NAMESPACE }, true) }}
+    </p>
+    <A2uiRolloutCard :host="host" />
+    <PinnedView
+      v-for="view in views"
+      :key="view.id"
+      :view="view"
+      :host="host"
+    />
+    <A2uiHostDialogs :host="host" />
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.pinned-views-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+}
+</style>

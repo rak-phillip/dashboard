@@ -23,7 +23,7 @@ const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: 
 const store = useStore();
 const { t } = useI18n(store);
 const client = createClusterClient(store);
-const activeNamespace = ref(props.view.namespace);
+const activeNamespace = ref(props.view.aboutNamespace);
 const tools = computed(() => createClusterTools(client.get, activeNamespace.value, client.logs));
 
 const surfaceMessages = shallowRef<unknown[]>([...props.view.messages]);
@@ -113,7 +113,7 @@ applyRenderBatch(session, props.view.messages);
       <div>
         <h2>{{ view.title }}</h2>
         <p class="view-meta">
-          {{ t('a2uiDemo.views.meta', { createdAt: new Date(view.createdAt).toLocaleString(), source: view.source || '—', namespace: view.namespace }, true) }}
+          {{ t('a2uiDemo.views.meta', { createdAt: new Date(view.createdAt).toLocaleString(), source: view.source || '—', namespace: view.aboutNamespace }, true) }}
         </p>
       </div>
       <div class="view-actions">
@@ -206,7 +206,7 @@ applyRenderBatch(session, props.view.messages);
         class="save-view"
         :host="host"
         :messages="surfaceMessages"
-        :namespace="view.namespace"
+        :namespace="view.aboutNamespace"
         :prompt="lastPrompt"
         source="demo page"
         @saved="emit('saved', $event)"

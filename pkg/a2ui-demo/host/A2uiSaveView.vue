@@ -5,9 +5,10 @@ import { RcButton } from '@components/RcButton';
 import { RcModal } from '@components/RcModal';
 import { Banner } from '@components/Banner';
 import { LabeledInput } from '@components/Form/LabeledInput';
+import { Checkbox } from '@components/Form/Checkbox';
 import { useI18n } from '@shell/composables/useI18n';
 import type { DashboardA2uiHost } from './use-dashboard-a2ui-host';
-import type { SavedView } from './saved-views';
+import { CLUSTER_VIEWS_NAMESPACE, type SavedView } from './saved-views';
 import { refreshSavedViewsNav } from './nav-views';
 
 // Keeps the surface drawn by `messages` as a saved view in `namespace`.
@@ -17,6 +18,8 @@ const props = defineProps<{
   namespace?: string;
   prompt?: string;
   source: string;
+  /** The resource the view is about, when the host knows it (the Investigate tab); offers pinning to it. */
+  resource?: { kind: string; type: string; name: string };
 }>();
 
 const emit = defineEmits<{ saved: [view: SavedView] }>();
@@ -28,6 +31,11 @@ const title = ref('');
 const saving = ref(false);
 const error = ref<string>();
 const saved = ref<string>();
+const pinClusterDashboard = ref(false);
+const pinResource = ref(false);
+
+// Pinned to the cluster dashboard, a view is stored where everyone with access can read it.
+const storedIn = computed(() => (pinClusterDashboard.value ? CLUSTER_VIEWS_NAMESPACE : props.namespace));
 
 // The first titled component (usually a Section) names the view; otherwise the prompt does.
 const suggestedTitle = computed(() => {
@@ -40,6 +48,8 @@ const suggestedTitle = computed(() => {
 function start() {
   title.value = suggestedTitle.value;
   error.value = undefined;
+  pinClusterDashboard.value = false;
+  pinResource.value = false;
   open.value = true;
 }
 
@@ -51,13 +61,21 @@ async function save() {
   error.value = undefined;
   try {
     const view = await props.host.views.save({
-      namespace: props.namespace, title: title.value.trim(), prompt: props.prompt, source: props.source, messages: [...props.messages]
+      namespace: props.namespace,
+      title:     title.value.trim(),
+      prompt:    props.prompt,
+      source:    props.source,
+      messages:  [...props.messages],
+      pins:      {
+        clusterDashboard: pinClusterDashboard.value || undefined,
+        resource:         pinResource.value && props.resource ? { type: props.resource.type, name: props.resource.name } : undefined,
+      },
     });
 
     saved.value = view.title;
     open.value = false;
     emit('saved', view);
-    refreshSavedViewsNav(store, props.host.views, props.namespace);
+    refreshSavedViewsNav(store, props.host.views, view.namespace);
   } catch (e) {
     error.value = (e as { message?: string })?.message ?? String(e);
   } finally {
@@ -81,20 +99,36 @@ async function save() {
       v-if="saved"
       class="saved"
       role="status"
-    >{{ t('a2uiDemo.views.saved', { title: saved, namespace }, true) }}</span>
+    >{{ t('a2uiDemo.views.saved', { title: saved, namespace: storedIn }, true) }}</span>
     <RcModal
       :show="open"
       :title="t('a2uiDemo.views.saveTitle')"
       :click-to-close="!saving"
       @close="!saving && (open = false)"
     >
-      <p>{{ t('a2uiDemo.views.saveNotice', { namespace }, true) }}</p>
+      <p>{{ t('a2uiDemo.views.saveNotice', { namespace: storedIn }, true) }}</p>
       <LabeledInput
         v-model:value="title"
         :label="t('a2uiDemo.views.name')"
         :require-dirty="false"
         mode="edit"
       />
+      <fieldset class="pins">
+        <legend>{{ t('a2uiDemo.views.pinLegend') }}</legend>
+        <Checkbox
+          v-model:value="pinClusterDashboard"
+          :label="t('a2uiDemo.views.pinClusterDashboard', { namespace: CLUSTER_VIEWS_NAMESPACE }, true)"
+          :disabled="pinResource"
+          data-testid="a2ui-save-view-pin-cluster"
+        />
+        <Checkbox
+          v-if="resource"
+          v-model:value="pinResource"
+          :label="t('a2uiDemo.views.pinResource', { kind: resource.kind, name: resource.name }, true)"
+          :disabled="pinClusterDashboard"
+          data-testid="a2ui-save-view-pin-resource"
+        />
+      </fieldset>
       <Banner
         v-if="error"
         color="error"
@@ -131,5 +165,19 @@ async function save() {
 
 .saved {
   color: var(--muted);
+}
+
+.pins {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
 }
 </style>

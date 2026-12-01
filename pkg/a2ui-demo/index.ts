@@ -1,5 +1,5 @@
 import { importTypes } from '@rancher/auto-import';
-import { IPlugin, TabLocation } from '@shell/core/types';
+import { CardLocation, IPlugin, TabLocation } from '@shell/core/types';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import { ProductChildCustomPage, ProductChildGroup } from '@shell/core/plugin-products-external';
 import { SAVED_VIEW_ROUTE } from './host/nav-views';
@@ -33,6 +33,12 @@ export default function(extension: IPlugin) {
     params:    { product: EXPLORER },
     meta:      { product: EXPLORER },
     component: () => import('./pages/ViewsPage.vue'),
+  });
+
+  // Views pinned to the cluster dashboard, drawn live without a model call.
+  extension.addCard(CardLocation.CLUSTER_DASHBOARD_CARD, { product: [EXPLORER] }, {
+    labelKey:  'a2uiDemo.views.pinnedCardTitle',
+    component: () => import('./pages/PinnedViewsCard.vue'),
   });
 
   // The agent's diagnosis on the workload's own detail page; the model runs only on Diagnose.

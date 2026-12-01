@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { RcSection } from '@components/RcSection';
@@ -12,6 +12,8 @@ import {
 } from '../host';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
+import type { SavedView } from '../host/saved-views';
+import PinnedView from './PinnedView.vue';
 
 // An "Investigate" tab on workload detail pages: the agent's diagnosis renders where the user
 // already is. Opening the tab calls nothing; the model runs only when the user presses Diagnose.
@@ -31,6 +33,22 @@ const {
 } = useRelayConversation({ host, namespace: () => namespace.value });
 
 const started = computed(() => live.turnCount.value > 0);
+
+// Views pinned to this resource, drawn before anything is asked.
+const pinned = shallowRef<SavedView[]>([]);
+const resourceRef = computed(() => (props.resource?.type && name.value ? {
+  kind: kind.value, type: props.resource.type, name: name.value
+} : undefined));
+
+onMounted(async() => {
+  if (resourceRef.value && namespace.value) {
+    try {
+      pinned.value = await host.views.listPinnedTo(namespace.value, resourceRef.value);
+    } catch {
+      // Pinned views are a convenience; the tab still diagnoses without them.
+    }
+  }
+});
 const followUp = ref('');
 
 function diagnose() {
@@ -54,6 +72,18 @@ function askFollowUp() {
     class="investigate-tab"
     data-testid="a2ui-investigate-tab"
   >
+    <div
+      v-if="pinned.length"
+      class="pinned"
+    >
+      <h3>{{ t('a2uiDemo.investigate.pinned', { kind, name }, true) }}</h3>
+      <PinnedView
+        v-for="view in pinned"
+        :key="view.id"
+        :view="view"
+        :host="host"
+      />
+    </div>
     <template v-if="!started">
       <p>{{ t('a2uiDemo.investigate.intro', { kind, name }, true) }}</p>
       <p class="notice">
@@ -116,6 +146,7 @@ function askFollowUp() {
         :namespace="namespace"
         :prompt="askedPrompt"
         source="Investigate tab"
+        :resource="resourceRef"
       />
       <RcSection
         type="primary"
@@ -142,10 +173,21 @@ function askFollowUp() {
   align-items: flex-start;
   gap: 12px;
 
+  > .pinned,
   > .surfaces,
   > .follow-up,
   > .rollout-card {
     align-self: stretch;
+  }
+}
+
+.pinned {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
   }
 }
 

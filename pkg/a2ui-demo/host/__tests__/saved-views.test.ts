@@ -1,4 +1,4 @@
-import { createSavedViews, VIEW_LABEL } from '../saved-views';
+import { CLUSTER_VIEWS_NAMESPACE, createSavedViews, PIN_LABELS, VIEW_LABEL } from '../saved-views';
 import type { ClusterClient } from '../cluster-client';
 
 function makeClient(): jest.Mocked<ClusterClient> {
@@ -122,13 +122,15 @@ describe('createSavedViews', () => {
 
       expect(list.map((v) => v.id)).toStrictEqual(['a2ui-view-new', 'a2ui-view-old']);
       expect(list[0]).toStrictEqual({
-        id:        'a2ui-view-new',
-        namespace: 'a2ui-demo',
-        title:     'Newer',
-        prompt:    undefined,
-        createdAt: '2026-12-01T11:00:00.000Z',
-        source:    'Liz',
-        messages:  [{ createSurface: { surfaceId: 's2' } }],
+        id:             'a2ui-view-new',
+        namespace:      'a2ui-demo',
+        aboutNamespace: 'a2ui-demo',
+        title:          'Newer',
+        prompt:         undefined,
+        createdAt:      '2026-12-01T11:00:00.000Z',
+        source:         'Liz',
+        messages:       [{ createSurface: { surfaceId: 's2' } }],
+        pins:           { clusterDashboard: undefined, resource: undefined },
       });
     });
 
@@ -182,6 +184,98 @@ describe('createSavedViews', () => {
       await views.remove({ id: 'a2ui-view-abc12', namespace: 'a2ui-demo' });
 
       expect(client.delete).toHaveBeenCalledWith('configmap', 'a2ui-demo/a2ui-view-abc12');
+    });
+  });
+
+  describe('pins', () => {
+    const base = {
+      namespace: 'a2ui-demo', title: 'Unhealthy', source: 'demo page', messages: [{ createSurface: { surfaceId: 's1' } }]
+    };
+    const notFound = Object.assign(new Error('not found'), { _status: 404 });
+
+    it('stores a view pinned to the cluster dashboard in the shared namespace, creating it first', async() => {
+      client.get.mockRejectedValue(notFound);
+      client.post.mockResolvedValue({ metadata: { name: 'a2ui-view-x' } });
+
+      const saved = await createSavedViews(client).save({ ...base, pins: { clusterDashboard: true } });
+      const [[nsType, nsManifest], [mapType, map]] = client.post.mock.calls;
+
+      expect({
+        nsType, ns: nsManifest.metadata.name, mapType, mapNamespace: map.metadata.namespace, pinned: map.metadata.labels[PIN_LABELS.clusterDashboard], about: JSON.parse(map.data['view.json']).aboutNamespace, saved: [saved.namespace, saved.aboutNamespace]
+      }).toStrictEqual({
+        nsType: 'namespace', ns: CLUSTER_VIEWS_NAMESPACE, mapType: 'configmap', mapNamespace: CLUSTER_VIEWS_NAMESPACE, pinned: 'true', about: 'a2ui-demo', saved: [CLUSTER_VIEWS_NAMESPACE, 'a2ui-demo']
+      });
+    });
+
+    it('does not create the shared namespace when it exists', async() => {
+      client.get.mockResolvedValue({ metadata: { name: CLUSTER_VIEWS_NAMESPACE } });
+      client.post.mockResolvedValue({ metadata: { name: 'a2ui-view-x' } });
+
+      await createSavedViews(client).save({ ...base, pins: { clusterDashboard: true } });
+
+      expect(client.post.mock.calls.map(([type]) => type)).toStrictEqual(['configmap']);
+    });
+
+    it('labels a view pinned to a resource and keeps it in that namespace', async() => {
+      client.post.mockResolvedValue({ metadata: { name: 'a2ui-view-x' } });
+
+      await createSavedViews(client).save({ ...base, pins: { resource: { type: 'apps.deployment', name: 'checkout' } } });
+      const map = client.post.mock.calls[0][1];
+
+      expect({
+        ns: map.metadata.namespace, type: map.metadata.labels[PIN_LABELS.resourceType], name: map.metadata.labels[PIN_LABELS.resourceName]
+      }).toStrictEqual({
+        ns: 'a2ui-demo', type: 'apps.deployment', name: 'checkout'
+      });
+    });
+
+    it.each([
+      ['both placements', { clusterDashboard: true, resource: { type: 'apps.deployment', name: 'checkout' } }],
+      ['an invalid resource name', { resource: { type: 'apps.deployment', name: 'not a name' } }],
+    ])('rejects %p without writing', async(_, pins) => {
+      await expect(createSavedViews(client).save({ ...base, pins })).rejects.toThrow('pinned to a resource');
+      expect(client.post.mock.calls).toStrictEqual([]);
+    });
+
+    it('lists cluster dashboard pins from the shared namespace by label', async() => {
+      client.get.mockResolvedValue({ data: [] });
+
+      await createSavedViews(client).listPinnedToClusterDashboard();
+
+      expect(client.get).toHaveBeenCalledWith('configmap', `${ CLUSTER_VIEWS_NAMESPACE }?filter=${ encodeURIComponent(`metadata.labels[${ VIEW_LABEL }]=true`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.clusterDashboard }]=true`) }`);
+    });
+
+    it('lists resource pins by type and name', async() => {
+      client.get.mockResolvedValue({ data: [] });
+
+      await createSavedViews(client).listPinnedTo('a2ui-demo', { type: 'apps.deployment', name: 'checkout' });
+
+      expect(client.get.mock.calls[0][1]).toStrictEqual(`a2ui-demo?filter=${ encodeURIComponent(`metadata.labels[${ VIEW_LABEL }]=true`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.resourceType }]=apps.deployment`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.resourceName }]=checkout`) }`);
+    });
+
+    it('returns no pins when the shared namespace does not exist yet', async() => {
+      client.get.mockRejectedValue(notFound);
+
+      expect(await createSavedViews(client).listPinnedToClusterDashboard()).toStrictEqual([]);
+    });
+
+    it('reads pins back from the labels', async() => {
+      client.get.mockResolvedValue({
+        data: [{
+          metadata: {
+            name:      'v',
+            namespace: 'a2ui-demo',
+            labels:    {
+              [VIEW_LABEL]: 'true', [PIN_LABELS.resourceType]: 'apps.deployment', [PIN_LABELS.resourceName]: 'checkout'
+            }
+          },
+          data: { 'view.json': JSON.stringify({ title: 'T', messages: [] }) },
+        }],
+      });
+
+      const [view] = await createSavedViews(client).listPinnedTo('a2ui-demo', { type: 'apps.deployment', name: 'checkout' });
+
+      expect(view.pins).toStrictEqual({ clusterDashboard: undefined, resource: { type: 'apps.deployment', name: 'checkout' } });
     });
   });
 });

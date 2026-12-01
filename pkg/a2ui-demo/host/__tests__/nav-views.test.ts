@@ -32,10 +32,12 @@ function makeStore() {
 const view = (id: string, title: string, namespace = 'a2ui-demo'): SavedView => ({
   id,
   namespace,
+  aboutNamespace: namespace,
+  pins:           {},
   title,
-  createdAt: '2026-12-01T12:00:00.000Z',
-  source:    'demo page',
-  messages:  [],
+  createdAt:      '2026-12-01T12:00:00.000Z',
+  source:         'demo page',
+  messages:       [],
 });
 
 describe('syncSavedViewsNav', () => {

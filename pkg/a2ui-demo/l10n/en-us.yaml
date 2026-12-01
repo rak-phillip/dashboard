@@ -107,12 +107,21 @@ a2uiDemo:
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
   investigate:
+    pinned: 'Pinned to {kind} {name}'
     tab: Investigate
     intro: 'Ask the agent why {kind} {name} is or isn''t healthy. It answers here, with Rancher components, and can offer a fix that you review and confirm.'
     notice: 'Claude (Opus 5.5 on Vertex AI) reads {namespace} read-only with your permissions; nothing is sent until you press Diagnose. Use disposable clusters only.'
     diagnose: Diagnose
     prompt: 'Why isn''t {kind} {name} in {namespace} healthy? Diagnose it, and offer a fix if Dashboard can make it. If it is healthy, say so and show its current state.'
   views:
+    pinLegend: Also show it
+    pinClusterDashboard: 'On the cluster dashboard (stored in {namespace}, visible to everyone who can read ConfigMaps there)'
+    pinResource: 'On the Investigate tab of {kind} {name}'
+    pinnedCardTitle: Pinned AI views
+    pinnedMeta: 'generated {createdAt}'
+    openFull: Open
+    pinnedAgentAction: '"{action}" asks the agent. Open the view to continue from here.'
+    noPinnedCluster: 'Nothing is pinned here yet. Save a view with "On the cluster dashboard" to see it here; pinned views are stored in {namespace}.'
     pageTitle: Saved views
     save: Save view
     saveTitle: Save this view
