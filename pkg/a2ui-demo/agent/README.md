@@ -61,15 +61,18 @@ Run it again after editing `prompt.md` or `../rancher-catalog/dashboard-catalog.
 ```sh
 ➤ node e2e.mjs $KUBECONFIG_FILE --runs 5
 ➤ node e2e.mjs $KUBECONFIG_FILE --show "Why isn't checkout ready?"
+➤ node e2e.mjs $KUBECONFIG_FILE --runs 5 --repair         # send a rejected answer back once, as Liz does
+➤ node e2e.mjs $KUBECONFIG_FILE --runs 3 --force-repair   # also after a valid answer, to test the repair turn
 ```
 
-Each run opens a new chat with the `a2ui` agent in the `a2ui-demo` namespace and fails on an agent error, a missing block, invalid JSON, or any web_core validation error, printing the offending component.
+Each run opens a new chat with the `a2ui` agent in the `a2ui-demo` namespace and fails on an agent error, a missing block, invalid JSON, or any web_core validation error, printing the offending component. With `--repair`, a run passes if the answer to the repair request is valid; the request text must match `repairPrompt` in rancher-ai-ui's `components/a2ui/repair.ts`.
 
 ## 5. Use it in Liz
 
 1. Start rancher-ai-ui: `PORT=8006 API=https://<rancher> yarn dev` in its worktree, and open `https://localhost:8006`.
 2. Open Liz, pick **Rancher (A2UI)** in the agent menu under the input, and ask "What's unhealthy in this namespace?".
 3. Buttons send your choice back to the agent. A fix goes through the agent's patch tool, and Liz asks you to confirm it before anything changes.
+4. If a finished answer's surface fails validation, Liz sends the errors back to the agent once, shown in the chat as "Fix the generated view", and the agent answers with a corrected surface. A second failure in a row is shown as is.
 
 To test the rendering without a model, switch back to llm-mock (`--set llmMock.enabled=true` with `--reuse-values`) and queue an answer with `node push-mock-answer.mjs $KUBECONFIG_FILE` before each prompt.
 
