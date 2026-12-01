@@ -1,0 +1,24 @@
+{
+  "name": "a2ui-certs",
+  "description": "Hack Week demo: makes cert-manager Certificates composable by the A2UI agent through the A2UI extension API",
+  "version": "0.1.0",
+  "private": true,
+  "rancher": {
+    "annotations": {
+      "catalog.cattle.io/display-name": "A2UI Certificates"
+    }
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@vue/cli-plugin-babel": "~5.0.0",
+    "@vue/cli-service": "~5.0.0",
+    "@vue/cli-plugin-typescript": "~5.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead"
+  ]
+}

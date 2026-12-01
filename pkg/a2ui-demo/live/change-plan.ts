@@ -28,8 +28,13 @@ export interface ChangeTarget {
 export type ChangePlan =
   | {
       ok: true;
-      change: ChangeKind;
+      /** A built-in change, or an extension action's name (see host/extensions.ts). */
+      change: ChangeKind | string;
       target: ChangeTarget;
+      /** Steve type, for kinds outside RESOURCE_TYPES (extension data sources). */
+      type?: string;
+      /** The review's one-line description, when an extension provides it. */
+      summary?: string;
       from: unknown;
       to: string | number;
       /** The replace operation, without guards. */

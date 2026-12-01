@@ -11,7 +11,7 @@
 import http from 'node:http';
 import Anthropic, { BetaFallbackState, betaRefusalFallbackMiddleware } from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
-import { gateActionsPrompt } from '../host/gate-prompt.mjs';
+import { formatActions, gateActionsPrompt } from '../host/gate-prompt.mjs';
 
 const PORT = Number(process.env.A2UI_RELAY_PORT ?? 8787);
 // The dev server answers on both names; browsers send whichever the tab uses.
@@ -69,7 +69,33 @@ Page context and templates:
 
 ${ gateActionsPrompt() }`;
 
+// Extension descriptions come from the browser: cap how much they can add to the prompt.
+const MAX_EXTENSION_ENTRIES = 20;
+const MAX_EXTENSION_BYTES = 20_000;
+
 const TOOLS = [
+  {
+    name:         'list_resources',
+    description:  'List resources of a kind an extension provides (see "Extension resources") in the user\'s namespace, as the extension projects them for you. At most 30.',
+    strict:       true,
+    input_schema: {
+      type:                 'object',
+      properties:           { kind: { type: 'string', description: 'A kind listed under "Extension resources".' } },
+      required:             ['kind'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name:         'get_resource',
+    description:  'Get one resource of a kind an extension provides (see "Extension resources") in the user\'s namespace, as the extension projects it for you.',
+    strict:       true,
+    input_schema: {
+      type:                 'object',
+      properties:           { kind: { type: 'string' }, name: { type: 'string' } },
+      required:             ['kind', 'name'],
+      additionalProperties: false,
+    },
+  },
   {
     name:         'list_workloads',
     description:  'List Deployments, StatefulSets and DaemonSets in the user\'s namespace with replica counts, health status and conditions. At most 30 workloads.',
@@ -234,6 +260,13 @@ function validate(body) {
   if (!capabilities || typeof capabilities !== 'object') {
     return 'capabilities are required';
   }
+  if (body.extensions !== undefined) {
+    const { resources, actions } = body.extensions ?? {};
+
+    if (!Array.isArray(resources) || !Array.isArray(actions) || resources.length > MAX_EXTENSION_ENTRIES || actions.length > MAX_EXTENSION_ENTRIES || JSON.stringify(body.extensions).length > MAX_EXTENSION_BYTES) {
+      return 'extensions must list at most 20 resources and 20 actions, under 20 KB';
+    }
+  }
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) {
     return `messages must have 1 to ${ MAX_MESSAGES } entries`;
   }
@@ -247,12 +280,36 @@ function validate(body) {
   return undefined;
 }
 
+/** Resources and write actions that Rancher extensions registered in the user's Dashboard. */
+function extensionPrompt(extensions) {
+  if (!extensions || (!extensions.resources.length && !extensions.actions.length)) {
+    return '';
+  }
+
+  const resources = extensions.resources.map((r) => `* ${ r.kind } (from ${ r.owner }): ${ r.description }`).join('\n');
+  const actions = formatActions(extensions.actions.map((a) => ({
+    name: String(a.name), summary: String(a.summary), context: a.context ?? {}, rules: Array.isArray(a.rules) ? a.rules : []
+  })));
+
+  return [
+    '',
+    '',
+    '## Extension resources',
+    'Rancher extensions in this Dashboard provide these kinds. Read them with list_resources and get_resource, show one with the extension\'s own catalog component when there is one, and list them with a ResourceList of that kind.',
+    resources || '(none)',
+    '',
+    '## Extension actions',
+    'These are Dashboard actions too: Dashboard handles them in the browser with a dry run, a review and the user\'s confirmation, and they never reach you.',
+    ...actions,
+  ].join('\n');
+}
+
 async function step(body) {
   const system = [
     { type: 'text', text: SYSTEM_PROMPT },
     {
       type:          'text',
-      text:          `Client capabilities (the only catalogs you may use):\n${ JSON.stringify(body.capabilities) }\n\nThe user's namespace: ${ body.namespace }`,
+      text:          `Client capabilities (the only catalogs you may use):\n${ JSON.stringify(body.capabilities) }\n\nThe user's namespace: ${ body.namespace }${ extensionPrompt(body.extensions) }`,
       cache_control: { type: 'ephemeral' },
     },
   ];

@@ -7,6 +7,7 @@ import { applyViewContext, type ViewContext } from '../host/view-context';
 import { createClusterTools } from './cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from './use-live-diagnosis';
 import { applyRenderBatch } from './render-batch';
+import { describeForModel } from '../host/extensions';
 
 export const RELAY_URL = '/a2ui-relay/diagnose/step';
 
@@ -69,6 +70,7 @@ export function useRelayConversation(options: RelayConversationOptions) {
   });
 
   const live = useLiveDiagnosis({
+    extensions:   describeForModel,
     relayUrl:     RELAY_URL,
     namespace:    options.namespace,
     capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),

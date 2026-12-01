@@ -12,6 +12,7 @@ import { useLiveDiagnosis } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import { A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
 import type { SavedView } from '../host/saved-views';
+import { describeForModel } from '../host/extensions';
 
 // Draws one saved view immediately with no model call. Live components show the cluster now;
 // write-gate buttons run in the browser; agent actions and follow-ups continue live from here.
@@ -69,6 +70,7 @@ const session = useA2uiSession({
 });
 
 const live = useLiveDiagnosis({
+  extensions:   describeForModel,
   relayUrl:     RELAY_URL,
   namespace:    () => activeNamespace.value,
   capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),

@@ -17,6 +17,7 @@ import {
 } from '../host';
 import EventLog from './EventLog.vue';
 import type { LogEntry } from './types';
+import { describeForModel } from '../host/extensions';
 
 const RELAY_URL = '/a2ui-relay/diagnose/step';
 
@@ -129,6 +130,7 @@ function record(event: LiveEvent) {
 }
 
 const live = useLiveDiagnosis({
+  extensions:   describeForModel,
   relayUrl:     RELAY_URL,
   namespace:    () => namespace.value,
   capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),

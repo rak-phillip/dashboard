@@ -3,13 +3,24 @@ import {
   matchesSelector, RESOURCE_TYPES, trimWorkloadSummary, WORKLOAD_TYPES, type ClusterGet
 } from '../live/cluster-tools';
 import type { ResourceListItem, ResourceListResolver } from '../rancher-catalog/live-list';
+import { dataSourceFor } from './extensions';
 
 const SELECTOR_TERM = /^([A-Za-z0-9][-A-Za-z0-9_./]{0,252})=([-A-Za-z0-9_.]{0,63})$/;
 const LISTABLE_TYPES: Record<string, string> = { ...RESOURCE_TYPES, Pod: 'pod' };
 
+// Core kinds, or a kind an extension registered a data source for.
+const listableType = (kind: string) => LISTABLE_TYPES[kind] ?? dataSourceFor(kind)?.type;
+
 function isUnhealthy(resource: Record<string, any>, kind: string): boolean {
   if (kind in WORKLOAD_TYPES) {
     return !trimWorkloadSummary(resource, kind).healthy;
+  }
+  const source = dataSourceFor(kind);
+
+  if (source) {
+    const status = source.status(resource);
+
+    return !!status.missing || status.ready < status.desired;
   }
   if (kind === 'Pod') {
     const phase = resource.status?.phase;
@@ -34,7 +45,8 @@ export function createResourceListResolver(get: ClusterGet, intervalMs = 10_000)
   }) => {
     const items = shallowRef<ResourceListItem[]>();
     const error = ref<string>();
-    const targets: [string, string][] = kind === 'Workload' ? Object.entries(WORKLOAD_TYPES) : (LISTABLE_TYPES[kind] ? [[kind, LISTABLE_TYPES[kind]]] : []);
+    const listed = listableType(kind);
+    const targets: [string, string][] = kind === 'Workload' ? Object.entries(WORKLOAD_TYPES) : (listed ? [[kind, listed]] : []);
     const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
     const parsed = terms.map((term) => term.match(SELECTOR_TERM));
 

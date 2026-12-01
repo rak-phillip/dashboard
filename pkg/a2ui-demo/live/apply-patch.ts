@@ -130,7 +130,7 @@ function failureKind(status?: number): 'conflict' | 'forbidden' | 'invalid' | 'e
 }
 
 function changeRequest(plan: ValidChangePlan) {
-  const type = RESOURCE_TYPES[plan.target.kind];
+  const type = plan.type ?? RESOURCE_TYPES[plan.target.kind];
 
   return {
     type,

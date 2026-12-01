@@ -136,15 +136,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "Workload",
-            "Deployment",
-            "StatefulSet",
-            "DaemonSet",
-            "Pod",
-            "Service"
-          ],
-          "description": "The resource kind to list. \"Workload\" lists Deployments, StatefulSets and DaemonSets together."
+          "description": "The kind to list: Deployment, StatefulSet, DaemonSet, Pod, Service, Workload (all three workload kinds), or a kind listed under \"Extension resources\"."
         },
         "namespace": {
           "$ref": "common_types.json#/$defs/DynamicString",

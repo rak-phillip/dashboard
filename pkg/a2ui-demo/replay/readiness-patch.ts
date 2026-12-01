@@ -1,5 +1,6 @@
 export interface JsonPatchOperation {
-  op: 'replace' | 'test';
+  /** `add` sets a field that's unset (extension field changes); the built-in changes replace. */
+  op: 'replace' | 'test' | 'add';
   path: string;
   value: number | string;
 }

@@ -1,0 +1,26 @@
+{
+  "catalogId": "urn:rancher:a2ui:catalog:cert-manager:v1",
+  "title": "cert-manager Catalog",
+  "description": "Components for cert-manager resources, provided by the a2ui-certs extension. Use them alongside the Basic Catalog by setting \"@catalogId\" on each component from this catalog.",
+  "components": {
+    "CertificateSummary": {
+      "type": "object",
+      "description": "One cert-manager Certificate as Dashboard shows it now: readiness, issuer, expiry, renewal time and DNS names, read live from the cluster. Give it the namespace and name; never copy dates or status into text yourself.",
+      "properties": {
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The Certificate's namespace."
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The Certificate's name."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": ["namespace", "name"]
+    }
+  }
+}

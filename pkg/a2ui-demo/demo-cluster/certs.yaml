@@ -1,0 +1,45 @@
+# cert-manager resources for the A2UI hack week's extension demo (pkg/a2ui-certs), in the
+# a2ui-shop namespace from shop.yaml. Needs cert-manager installed (Rancher installs it).
+#   shop-tls      Ready, but renews only 24h before a 90-day expiry: the case for
+#                 review_certificate_renew_before.
+#   payments-tls  Never ready: its Issuer doesn't exist.
+# Apply only to a throwaway cluster, after shop.yaml:
+#   kubectl apply -f certs.yaml
+# Tear down:
+#   kubectl -n a2ui-shop delete certificate shop-tls payments-tls && kubectl -n a2ui-shop delete issuer selfsigned
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+  namespace: a2ui-shop
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: shop-tls
+  namespace: a2ui-shop
+spec:
+  secretName: shop-tls
+  dnsNames:
+    - shop.a2ui-shop.svc
+  duration: 2160h
+  renewBefore: 24h
+  issuerRef:
+    kind: Issuer
+    name: selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: payments-tls
+  namespace: a2ui-shop
+spec:
+  secretName: payments-tls
+  dnsNames:
+    - payments.a2ui-shop.svc
+  duration: 2160h
+  issuerRef:
+    kind: Issuer
+    name: payments-ca

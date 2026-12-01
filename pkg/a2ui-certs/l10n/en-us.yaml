@@ -1,0 +1,15 @@
+a2uiCerts:
+  kind: Certificate
+  inNamespace: 'in {namespace}'
+  ready: Ready
+  notReady: Not ready
+  loading: Loading…
+  notFound: This Certificate can't be found, or you can't read it.
+  issuer: Issuer
+  expires: Expires
+  renews: Renews
+  inDays: 'in {days} days ({date})'
+  renewBefore: Renew before
+  defaultRenewBefore: default (a third of the duration before expiry)
+  dnsNames: DNS names
+  reason: Reason

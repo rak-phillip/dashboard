@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import type { Store } from 'vuex';
 import { WORKLOAD_TYPES, POD } from '@shell/config/types';
 import type { LiveResourceResolver, LiveResourceStatus, ResourceRef } from '../rancher-catalog/live-resource';
+import { dataSourceFor } from './extensions';
 
 const TYPES: Record<string, string> = {
   Deployment:  WORKLOAD_TYPES.DEPLOYMENT,
@@ -44,7 +45,9 @@ export function createStoreResourceResolver(store: Store<any>): LiveResourceReso
   const found = new Set<string>();
 
   return (ref: ResourceRef): LiveResourceStatus | undefined => {
-    const type = TYPES[ref.kind];
+    // Core kinds first; an extension's data source covers the kinds it registers.
+    const source = TYPES[ref.kind] ? undefined : dataSourceFor(ref.kind);
+    const type = TYPES[ref.kind] ?? source?.type;
 
     if (!type || !store.getters['cluster/schemaFor']?.(type)) {
       return undefined;
@@ -68,7 +71,7 @@ export function createStoreResourceResolver(store: Store<any>): LiveResourceReso
     if (resource) {
       found.add(key);
 
-      return {
+      return source ? source.status(resource) : {
         ...counts(ref.kind, resource),
         stateLabel: resource.stateDisplay,
         stateColor: resource.stateBackground,

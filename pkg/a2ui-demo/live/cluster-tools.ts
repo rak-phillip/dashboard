@@ -5,6 +5,7 @@
  * no environment variables, annotations (last-applied-configuration holds the
  * whole manifest), managed fields or secret references.
  */
+import { dataSourceFor } from '../host/extensions';
 
 type Json = Record<string, any>;
 
@@ -335,6 +336,29 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
 
       // Matched by label here: Steve ignores labelSelector (gap P9).
       return trimEndpointSlices((await get('discovery.k8s.io.endpointslice', namespace)).data ?? [], service);
+    },
+    // Kinds an extension registered: the model sees only the data source's projection.
+    async list_resources(input) {
+      const source = dataSourceFor(String(input.kind ?? ''));
+
+      if (!source) {
+        throw new Error(`no extension provides the kind ${ input.kind }`);
+      }
+
+      return ((await get(source.type, namespace)).data ?? []).slice(0, MAX_WORKLOADS).map((item: Json) => source.project(item));
+    },
+    async get_resource(input) {
+      const source = dataSourceFor(String(input.kind ?? ''));
+      const name = String(input.name ?? '');
+
+      if (!source) {
+        throw new Error(`no extension provides the kind ${ input.kind }`);
+      }
+      if (!NAME.test(name)) {
+        throw new Error('name is not a valid Kubernetes name');
+      }
+
+      return source.project(await get(source.type, `${ namespace }/${ name }`));
     },
     async get_pod_logs(input) {
       const pod = String(input.pod ?? '');

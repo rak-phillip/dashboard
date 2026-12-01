@@ -5,7 +5,7 @@ import type { ActionPayload } from '@a2ui/web_core/state';
 import {
   createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, rancherVueCatalog
 } from '../rancher-catalog';
-import { createClusterTools, RESOURCE_TYPES, reviewCopy } from '../live/cluster-tools';
+import { createClusterTools, RESOURCE_TYPES, reviewCopy, WORKLOAD_TYPES } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
 import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { planCreate, type CreatePlan } from '../live/create-plan';
@@ -16,6 +16,10 @@ import { createClusterClient } from './cluster-client';
 import { createStoreResourceResolver } from './store-resource-status';
 import { createResourceListResolver } from './resource-list';
 import { createSavedViews } from './saved-views';
+import {
+  a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension
+} from './extensions';
+import { planFieldChange } from './field-change';
 
 export type Validation = 'pending' | 'valid' | 'invalid';
 
@@ -121,10 +125,11 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     await rollout.start(target, generation);
   }
 
-  async function openReview(action: ActionPayload) {
+  /** Plans a built-in change (review_change) or an extension's field change, then dry-runs it for review. */
+  async function openReview(action: ActionPayload, extension?: A2uiActionExtension) {
     const context = (action.context ?? {}) as Record<string, unknown>;
     const namespace = namespaceFor(action);
-    const kind = String(context.kind ?? 'Deployment');
+    const kind = extension ? extension.handler.kind : String(context.kind ?? 'Deployment');
     const name = String(context.name ?? '');
 
     if (isTargetApplied(kind, namespace, name)) {
@@ -138,7 +143,15 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     validationError.value = undefined;
 
     try {
-      review.value = namespace ? planWorkloadChange(context, await toolsFor(namespace).getResourceRaw(kind, name)) : { ok: false, reason: 'wrongTarget' };
+      const source = extension ? dataSourceFor(kind) : undefined;
+
+      if (!namespace || (extension && !source)) {
+        review.value = { ok: false, reason: 'wrongTarget' };
+      } else if (extension && source) {
+        review.value = planFieldChange(extension, source.type, await client.get(source.type, `${ encodeURIComponent(namespace) }/${ encodeURIComponent(name) }`), context.value);
+      } else {
+        review.value = planWorkloadChange(context, await toolsFor(namespace).getResourceRaw(kind, name));
+      }
     } catch (e) {
       review.value = { ok: false, reason: 'wrongTarget' };
     }
@@ -217,9 +230,16 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       details: [JSON.stringify(result.operations, null, 2)],
     });
     lastWrite.value = { type: 'change', resources: [{ ...plan.target }] };
+    notifyWrite({
+      type:      'change',
+      action:    String(plan.change),
+      resources: [{
+        kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name
+      }]
+    });
 
-    // A Service change takes effect without a rollout; workloads are tracked until ready.
-    if (plan.target.kind !== 'Service') {
+    // Only workloads roll out; a Service or an extension's resource takes effect as is.
+    if (WORKLOAD_TYPES[plan.target.kind]) {
       await trackRollout(plan.target, result.generation ?? 0);
     }
   }
@@ -325,6 +345,9 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       url: 'url' in plan ? plan.url : undefined,
     };
     secretValues.clear();
+    notifyWrite({
+      type: 'create', action: isAppPlan(plan) ? 'review_app' : 'review_create', resources: lastWrite.value.resources
+    });
     await trackRollout(target, result.results[plan.resources.findIndex((r) => r.kind === 'Deployment')]?.metadata?.generation ?? 1);
   }
 
@@ -358,14 +381,23 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       openApp(action);
 
       return true;
-    default:
+    default: {
+      const extension = actionFor(action.name);
+
+      if (extension) {
+        openReview(action, extension);
+
+        return true;
+      }
+
       return false;
+    }
     }
   }
 
   // Detail-page links for what the last write touched, through Dashboard's own route.
   const writtenLinks = computed(() => (lastWrite.value?.resources ?? []).flatMap((r) => {
-    const resource = RESOURCE_TYPES[r.kind];
+    const resource = RESOURCE_TYPES[r.kind] ?? dataSourceFor(r.kind)?.type;
 
     return resource ? [{
       key:   `${ r.kind }/${ r.namespace }/${ r.name }`,
@@ -412,7 +444,8 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   });
 
   return {
-    catalogs:   [rancherVueCatalog, dashboardVueCatalog],
+    // Extensions' catalogs join the core ones (a collect hook); extensions register at load time.
+    catalogs:   [rancherVueCatalog, dashboardVueCatalog, ...a2uiRegistry().catalogs.map((c) => c.catalog)],
     views:      createSavedViews(client),
     onAction,
     rollout,

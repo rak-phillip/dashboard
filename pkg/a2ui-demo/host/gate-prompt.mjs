@@ -7,9 +7,9 @@ const ACTIONS = JSON.parse(readFileSync(new URL('./gate-actions.json', import.me
 
 export const GATE_ACTION_NAMES = ACTIONS.map((action) => action.name);
 
-/** A Markdown section describing each gate action: what Dashboard does, its context and rules. */
-export function gateActionsPrompt() {
-  const actions = ACTIONS.map(({
+/** One action per Markdown subsection: what Dashboard does, its context fields and rules. */
+export function formatActions(actions) {
+  return actions.map(({
     name, summary, context, rules
   }) => [
     `### ${ name }`,
@@ -18,6 +18,11 @@ export function gateActionsPrompt() {
     ...Object.entries(context).map(([key, value]) => `* "${ key }": ${ value }`),
     ...rules.map((rule) => `* ${ rule }`),
   ].join('\n'));
+}
+
+/** A Markdown section describing each gate action: what Dashboard does, its context and rules. */
+export function gateActionsPrompt() {
+  const actions = formatActions(ACTIONS);
 
   return [
     '## Dashboard actions',
