@@ -74,6 +74,11 @@ const session = useA2uiSession({
 
     const ctx = (action.context ?? {}) as Record<string, unknown>;
     const targetName = typeof ctx.name === 'string' && ctx.name ? ctx.name : undefined;
+    const targetNamespace = typeof ctx.namespace === 'string' && /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(ctx.namespace) ? ctx.namespace : undefined;
+
+    if (targetNamespace && targetNamespace !== namespace.value) {
+      namespace.value = targetNamespace;
+    }
 
     activeAction.value = action.name === 'show_overview' ? t('a2uiDemo.live.loadingOverview', {}, true) : targetName ? t('a2uiDemo.live.investigatingTarget', { name: targetName }, true) : t('a2uiDemo.live.runningAction', { action: action.name }, true);
     log.value.push({
@@ -136,6 +141,7 @@ const busy = computed(() => live.state.value === 'thinking' || live.state.value 
 const started = computed(() => live.turnCount.value > 0);
 const starterPrompts = computed(() => [
   t('a2uiDemo.live.prompts.triage', {}, true),
+  t('a2uiDemo.live.prompts.clusterUnhealthy', {}, true),
   t('a2uiDemo.live.prompts.checkout', {}, true),
   t('a2uiDemo.live.prompts.inventory', {}, true),
 ]);

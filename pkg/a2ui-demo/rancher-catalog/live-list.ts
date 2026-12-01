@@ -2,9 +2,12 @@ import { inject, provide, type InjectionKey, type Ref } from 'vue';
 
 export interface ResourceListQuery {
   kind: string;
-  namespace: string;
+  /** Omit for a cluster-wide list. */
+  namespace?: string;
   /** Equality terms only, for example "app=checkout,tier=web". */
   labelSelector?: string;
+  /** Keep only resources that are not ready/healthy. */
+  onlyUnhealthy?: boolean;
 }
 
 export interface ResourceListItem {

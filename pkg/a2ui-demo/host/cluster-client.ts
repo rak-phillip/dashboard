@@ -20,7 +20,7 @@ export function createClusterClient(store: Store<any>): ClusterClient {
   const base = (type: string) => String(store.getters['cluster/urlFor'](type)).split('?')[0];
 
   return {
-    get: (type, path) => store.dispatch('cluster/request', { url: `${ base(type) }/${ path }` }),
+    get: (type, path) => store.dispatch('cluster/request', { url: path ? `${ base(type) }/${ path }` : base(type) }),
 
     patch: (type, path, operations) => store.dispatch('cluster/request', {
       url:     `${ base(type) }/${ path }`,

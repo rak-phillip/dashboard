@@ -132,26 +132,38 @@
     },
     "ResourceList": {
       "type": "object",
-      "description": "The resources of one kind in a namespace, as Dashboard finds them now, each as a ResourceSummary with a live readiness badge. Dashboard fetches and refreshes the list itself, so it stays correct after changes and in saved views. Prefer it to listing resources yourself; for example a ResourceList of Pods with labelSelector \"app=checkout\" instead of one ResourceSummary per pod you looked up.",
+      "description": "A live query of resources that Dashboard fetches and refreshes itself (every 10 s), rendering each row as a live ResourceSummary. Prefer it to hardcoded ResourceSummary rows whenever a view should stay current as resources are created, recover, or get deleted (including saved views). Omit namespace for a cluster-wide query; set kind to \"Workload\" for Deployments + StatefulSets + DaemonSets; set onlyUnhealthy to true to show only resources that aren't ready; set groupBy to \"namespace\" to group rows into one Section per namespace.",
       "properties": {
         "kind": {
           "type": "string",
           "enum": [
+            "Workload",
             "Deployment",
             "StatefulSet",
             "DaemonSet",
             "Pod",
             "Service"
           ],
-          "description": "The resource kind to list."
+          "description": "The resource kind to list. \"Workload\" lists Deployments, StatefulSets and DaemonSets together."
         },
         "namespace": {
           "type": "string",
-          "description": "The namespace to list."
+          "description": "Optional namespace to list. Omit to list across the whole cluster."
         },
         "labelSelector": {
           "type": "string",
           "description": "Optional equality terms, comma-separated, for example \"app=checkout\"."
+        },
+        "onlyUnhealthy": {
+          "type": "boolean",
+          "description": "When true, include only workloads or pods that are not ready."
+        },
+        "groupBy": {
+          "type": "string",
+          "enum": [
+            "namespace"
+          ],
+          "description": "Optional grouping. \"namespace\" renders one Section per namespace."
         },
         "title": {
           "$ref": "common_types.json#/$defs/DynamicString",
@@ -163,8 +175,7 @@
         }
       },
       "required": [
-        "kind",
-        "namespace"
+        "kind"
       ]
     }
   }

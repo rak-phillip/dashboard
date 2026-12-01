@@ -23,7 +23,8 @@ const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: 
 const store = useStore();
 const { t } = useI18n(store);
 const client = createClusterClient(store);
-const tools = createClusterTools(client.get, props.view.namespace, client.logs);
+const activeNamespace = ref(props.view.namespace);
+const tools = computed(() => createClusterTools(client.get, activeNamespace.value, client.logs));
 
 const surfaceMessages = shallowRef<unknown[]>([...props.view.messages]);
 const activeAction = ref<string>();
@@ -53,6 +54,11 @@ const session = useA2uiSession({
 
     const ctx = (action.context ?? {}) as Record<string, unknown>;
     const targetName = typeof ctx.name === 'string' && ctx.name ? ctx.name : undefined;
+    const targetNamespace = typeof ctx.namespace === 'string' && /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(ctx.namespace) ? ctx.namespace : undefined;
+
+    if (targetNamespace) {
+      activeNamespace.value = targetNamespace;
+    }
 
     activeAction.value = action.name === 'show_overview' ? t('a2uiDemo.live.loadingOverview', {}, true) : targetName ? t('a2uiDemo.live.investigatingTarget', { name: targetName }, true) : t('a2uiDemo.live.runningAction', { action: action.name }, true);
     props.host.rollout.stop();
@@ -64,9 +70,9 @@ const session = useA2uiSession({
 
 const live = useLiveDiagnosis({
   relayUrl:     RELAY_URL,
-  namespace:    () => props.view.namespace,
+  namespace:    () => activeNamespace.value,
   capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),
-  runTool:      (name, input) => tools.run(name, input),
+  runTool:      (name, input) => tools.value.run(name, input),
   render,
 });
 

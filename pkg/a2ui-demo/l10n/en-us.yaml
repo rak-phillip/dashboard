@@ -129,6 +129,9 @@ a2uiDemo:
     loading: Loading…
     failed: 'Could not list resources: {detail}'
     empty: 'No {kind} in {namespace} right now.'
+    emptyCluster: 'No {kind} in this cluster right now.'
+    emptyUnhealthyNamespace: 'All {kind} in {namespace} are healthy right now.'
+    emptyUnhealthyCluster: 'All {kind} in this cluster are healthy right now.'
     more: 'and {count} more'
   secretField:
     note: Stays in this browser; the agent never sees it.
@@ -158,6 +161,7 @@ a2uiDemo:
     startersLabel: Example questions
     prompts:
       triage: "What's unhealthy in this namespace?"
+      clusterUnhealthy: "Show me every workload in this cluster that isn't ready, grouped by namespace."
       checkout: "Why isn't the checkout Deployment becoming ready?"
       inventory: "Why isn't the inventory Deployment starting?"
     thinking: Claude is thinking…

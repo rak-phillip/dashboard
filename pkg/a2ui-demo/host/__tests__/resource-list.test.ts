@@ -120,4 +120,60 @@ describe('createResourceListResolver', () => {
     expect(result.error.value).toBe('forbidden');
     scope.stop();
   });
+
+  it('lists unhealthy workloads across all namespaces when kind is Workload and namespace is omitted', async() => {
+    get.mockImplementation(async(type: string) => {
+      if (type === 'apps.deployment') {
+        return {
+          data: [
+            {
+              kind:     'Deployment',
+              metadata: { name: 'payments', namespace: 'a2ui-shop' },
+              spec:     { replicas: 1 },
+              status:   { readyReplicas: 0, availableReplicas: 0 },
+            },
+            {
+              kind:     'Deployment',
+              metadata: { name: 'catalog', namespace: 'a2ui-shop' },
+              spec:     { replicas: 1 },
+              status:   { readyReplicas: 1, availableReplicas: 1 },
+            },
+            {
+              kind:     'Deployment',
+              metadata: { name: 'inventory', namespace: 'a2ui-demo' },
+              spec:     { replicas: 1 },
+              status:   { readyReplicas: 0, availableReplicas: 0 },
+            },
+          ],
+        };
+      }
+
+      return { data: [] };
+    });
+
+    const scope = effectScope();
+    const result = scope.run(() => createResourceListResolver(get)({
+      kind:          'Workload',
+      onlyUnhealthy: true,
+    }))!;
+
+    await flush();
+
+    expect(get).toHaveBeenCalledWith('apps.deployment', '');
+    expect(get).toHaveBeenCalledWith('apps.statefulset', '');
+    expect(get).toHaveBeenCalledWith('apps.daemonset', '');
+    expect(result.items.value).toStrictEqual([
+      {
+        kind:      'Deployment',
+        namespace: 'a2ui-demo',
+        name:      'inventory',
+      },
+      {
+        kind:      'Deployment',
+        namespace: 'a2ui-shop',
+        name:      'payments',
+      },
+    ]);
+    scope.stop();
+  });
 });

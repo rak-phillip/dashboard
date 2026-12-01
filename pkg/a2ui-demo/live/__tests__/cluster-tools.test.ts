@@ -319,3 +319,56 @@ describe('get_pod_logs', () => {
     })).toStrictEqual({ ok: false, error: 'container "inventory" is waiting to start: trying and failing to pull image' });
   });
 });
+
+describe('list_unhealthy_workloads', () => {
+  it('lists only unhealthy workloads across namespaces, grouped and sorted, without secrets', async() => {
+    const get = jest.fn(async(type: string) => {
+      if (type === 'apps.deployment') {
+        return {
+          data: [
+            {
+              kind:     'Deployment',
+              metadata: {
+                name:        'payments',
+                namespace:   'a2ui-shop',
+                annotations: { 'kubectl.kubernetes.io/last-applied-configuration': 'secret-blob' },
+              },
+              spec:   { replicas: 1, template: { spec: { containers: [{ env: [{ name: 'TOKEN', value: 'x' }] }] } } },
+              status: { readyReplicas: 0, availableReplicas: 0 },
+            },
+            {
+              kind:     'Deployment',
+              metadata: { name: 'catalog', namespace: 'a2ui-shop' },
+              spec:     { replicas: 1 },
+              status:   { readyReplicas: 1, availableReplicas: 1 },
+            },
+            {
+              kind:     'Deployment',
+              metadata: { name: 'inventory', namespace: 'a2ui-demo' },
+              spec:     { replicas: 1 },
+              status:   { readyReplicas: 0, availableReplicas: 0 },
+            },
+          ],
+        };
+      }
+
+      return { data: [] };
+    });
+
+    const result = await createClusterTools(get, 'a2ui-demo').run('list_unhealthy_workloads', {});
+
+    expect(get).toHaveBeenCalledWith('apps.deployment', '');
+    expect(get).toHaveBeenCalledWith('apps.statefulset', '');
+    expect(get).toHaveBeenCalledWith('apps.daemonset', '');
+    expect(result.ok).toBe(true);
+    const data = (result as { ok: true; data: { total: number; truncated: boolean; byNamespace: Record<string, { name: string }[]> } }).data;
+
+    expect(data.total).toBe(2);
+    expect(data.truncated).toBe(false);
+    expect(Object.keys(data.byNamespace)).toStrictEqual(['a2ui-demo', 'a2ui-shop']);
+    expect(data.byNamespace['a2ui-demo'].map((w) => w.name)).toStrictEqual(['inventory']);
+    expect(data.byNamespace['a2ui-shop'].map((w) => w.name)).toStrictEqual(['payments']);
+    expect(JSON.stringify(data)).not.toContain('secret-blob');
+    expect(JSON.stringify(data)).not.toContain('TOKEN');
+  });
+});

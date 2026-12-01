@@ -21,6 +21,7 @@ const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 const SELECTOR = /^[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*(\s*,\s*[A-Za-z0-9._/-]+\s*(=|==|!=)\s*[A-Za-z0-9._-]*)*$/;
 const MAX_PODS = 20;
 const MAX_WORKLOADS = 30;
+const MAX_CLUSTER_UNHEALTHY = 50;
 
 /**
  * Matches pods against an equality-based label selector in the browser. Steve
@@ -267,6 +268,38 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
       );
 
       return lists.flat().slice(0, MAX_WORKLOADS);
+    },
+    async list_unhealthy_workloads() {
+      const lists = await Promise.all(
+        Object.entries(WORKLOAD_TYPES).map(async([kind, type]) => {
+          const items: Json[] = (await get(type, '')).data ?? [];
+
+          return items
+            .map((item) => trimWorkloadSummary(item, kind))
+            .filter((item) => !item.healthy);
+        })
+      );
+
+      const all = lists.flat().sort((a, b) => (
+        String(a.namespace ?? '').localeCompare(String(b.namespace ?? '')) ||
+        String(a.kind ?? '').localeCompare(String(b.kind ?? '')) ||
+        String(a.name ?? '').localeCompare(String(b.name ?? ''))
+      ));
+      const workloads = all.slice(0, MAX_CLUSTER_UNHEALTHY);
+      const byNamespace: Record<string, typeof workloads> = {};
+
+      for (const workload of workloads) {
+        const ns = String(workload.namespace ?? '');
+
+        (byNamespace[ns] ??= []).push(workload);
+      }
+
+      return {
+        total:     all.length,
+        truncated: all.length > MAX_CLUSTER_UNHEALTHY,
+        byNamespace,
+        workloads,
+      };
     },
     async get_workload(input) {
       return trimWorkload(await getWorkloadRaw(input.kind, input.name));
