@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { RcSection } from '@components/RcSection';
 import { A2uiNode, childNodes } from '../a2ui-vue';
+import { flexStyle } from '../a2ui-vue/basic/layout';
 
 // Vue casts a missing Boolean prop to false; "expanded" left out must mean open.
 const props = withDefaults(defineProps<{
@@ -10,6 +11,7 @@ const props = withDefaults(defineProps<{
   expandable?: boolean;
   expanded?: boolean;
   children?: unknown;
+  weight?: number;
 }>(), { expanded: undefined });
 
 const nodes = computed(() => childNodes(props.children));
@@ -32,6 +34,7 @@ watch(() => props.expanded, (value) => {
     :title="title"
     :expandable="canExpand"
     class="a2ui-section"
+    :style="flexStyle(undefined, undefined, weight)"
   >
     <A2uiNode
       v-for="node in nodes"

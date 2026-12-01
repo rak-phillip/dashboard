@@ -95,6 +95,31 @@ describe('section in an agent surface', () => {
     });
   });
 
+  it('accepts a weight on Dashboard components inside a Row and grows the Section by it', async() => {
+    const mounted = mountSession({ catalogs: [rancherVueCatalog, dashboardVueCatalog] });
+
+    mounted.session.process([...createSurface({}), ...updateComponents([
+      {
+        id: 'root', component: 'Row', children: ['left', 'summary']
+      },
+      {
+        id: 'left', component: 'Section', '@catalogId': DASHBOARD_CATALOG_ID, title: 'Left', weight: 2, children: ['note']
+      },
+      {
+        id: 'note', component: 'Text', text: 'x'
+      },
+      {
+        id: 'summary', component: 'ResourceSummary', '@catalogId': DASHBOARD_CATALOG_ID, kind: 'Deployment', namespace: 'a2ui-demo', name: 'checkout', ready: 0, desired: 3, weight: 1
+      },
+    ])]);
+    await nextTick();
+
+    expect({
+      errors: mounted.session.errors.value,
+      flex:   (mounted.wrapper.find('.a2ui-section').element as HTMLElement).style.flex,
+    }).toStrictEqual({ errors: [], flex: '2 1 0px' });
+  });
+
   it('alternates backgrounds from the outer section', async() => {
     const { wrapper } = await render();
 

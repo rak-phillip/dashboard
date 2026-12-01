@@ -26,6 +26,10 @@
         "desired": {
           "$ref": "common_types.json#/$defs/DynamicNumber",
           "description": "Number of desired replicas."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
         }
       },
       "required": [
@@ -54,6 +58,10 @@
             "json"
           ],
           "description": "Syntax highlighting. Use text for logs."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
         }
       },
       "required": [
@@ -87,6 +95,10 @@
         "children": {
           "$ref": "common_types.json#/$defs/ChildList",
           "description": "The components inside the section, top to bottom."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
         }
       },
       "required": [
