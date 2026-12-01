@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { AGENT_NAMESPACE, PROMPT, clientCapabilities } from './lib.mjs';
+import { gateActionsPrompt } from '../host/gate-prompt.mjs';
 
 const [kubeconfig, mode] = process.argv.slice(2);
 
@@ -17,7 +18,7 @@ if (!kubeconfig) {
 const kubectl = (args, input) => execFileSync('kubectl', ['--kubeconfig', kubeconfig, ...args], { input, encoding: 'utf8' });
 const rancher = JSON.parse(kubectl(['-n', AGENT_NAMESPACE, 'get', 'aiagentconfig', 'rancher', '-o', 'json'])).spec;
 const capabilities = await clientCapabilities();
-const systemPrompt = `${ readFileSync(PROMPT, 'utf8') }\n## Client capabilities\nThe only catalogs you may use:\n${ JSON.stringify(capabilities) }\n`;
+const systemPrompt = `${ readFileSync(PROMPT, 'utf8') }\n${ gateActionsPrompt() }\n\n## Client capabilities\nThe only catalogs you may use:\n${ JSON.stringify(capabilities) }\n`;
 const copied = Object.fromEntries(['authenticationType', 'caBundleRef', 'mcpURL', 'toolSet', 'humanValidationTools']
   .filter((key) => key in rancher)
   .map((key) => [key, rancher[key]]));

@@ -1,0 +1,151 @@
+import { defineComponent, nextTick } from 'vue';
+import { mount } from '@vue/test-utils';
+import type { ActionPayload } from '@a2ui/web_core/state';
+import { GATE_ACTION_NAMES, useDashboardA2uiHost, type DashboardA2uiHost } from '../use-dashboard-a2ui-host';
+import { readFileSync } from 'fs';
+import path from 'path';
+
+const mockStore = {
+  getters: {
+    'cluster/urlFor':    (type: string) => `/v1/${ type }`,
+    'cluster/schemaFor': () => undefined,
+    'cluster/byId':      () => undefined,
+    clusterId:           'local',
+  } as Record<string, unknown>,
+  dispatch: jest.fn(),
+};
+
+jest.mock('vuex', () => ({ useStore: () => mockStore }));
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function action(name: string, context: Record<string, unknown> = {}): ActionPayload {
+  return {
+    name, surfaceId: 's1', sourceComponentId: 'button', timestamp: '2026-12-01T00:00:00Z', context
+  } as ActionPayload;
+}
+
+function mountHost(namespace = 'a2ui-demo') {
+  let host: DashboardA2uiHost | undefined;
+  const log = jest.fn();
+
+  mount(defineComponent({
+    setup() {
+      host = useDashboardA2uiHost({ namespace: () => namespace, onLog: log });
+
+      return () => null;
+    },
+  }));
+
+  return { host: host as DashboardA2uiHost, log };
+}
+
+const nginx = {
+  name: 'web', image: 'nginxinc/nginx-unprivileged:1.27-alpine', replicas: 2, port: 8080, expose: 'yes'
+};
+
+describe('gate action names', () => {
+  it('match the actions the prompts describe', () => {
+    const described: { name: string }[] = JSON.parse(readFileSync(path.join(__dirname, '../gate-actions.json'), 'utf8'));
+
+    expect(GATE_ACTION_NAMES.filter((name) => name !== 'review_patch')).toStrictEqual(described.map((a) => a.name));
+  });
+});
+
+describe('useDashboardA2uiHost', () => {
+  beforeEach(() => {
+    mockStore.dispatch.mockReset();
+    mockStore.dispatch.mockImplementation((_type: string, req: { method?: string; data?: unknown }) => Promise.resolve(req?.method === 'post' ? { ...(req.data as object), metadata: { ...(req.data as any).metadata, generation: 1 } } : {}));
+  });
+
+  it('leaves actions that are not write-gate actions to the agent', async() => {
+    const { host } = mountHost();
+
+    expect(host.onAction(action('investigate', { name: 'checkout' }))).toBe(false);
+    await flush();
+    expect(mockStore.dispatch.mock.calls).toStrictEqual([]);
+  });
+
+  it.each(['review_change', 'review_create'])('handles %p in the browser', (name) => {
+    const { host } = mountHost();
+
+    expect(host.onAction(action(name))).toBe(true);
+  });
+
+  it('dry-runs every resource of a create before offering it', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', nginx));
+    await flush();
+
+    expect({
+      open:       host.create.open.value,
+      validation: host.create.validation.value,
+      requests:   mockStore.dispatch.mock.calls.map(([, req]) => `${ req.method } ${ req.url }`),
+    }).toStrictEqual({
+      open:       true,
+      validation: 'valid',
+      requests:   ['post /v1/apps.deployment?dryRun=All', 'post /v1/service?dryRun=All'],
+    });
+  });
+
+  it('creates in the host namespace, not the one the agent names', async() => {
+    const { host } = mountHost('a2ui-demo');
+
+    host.onAction(action('review_create', { ...nginx, namespace: 'kube-system' }));
+    await flush();
+
+    expect(mockStore.dispatch.mock.calls.map(([, req]) => req.data.metadata.namespace)).toStrictEqual(['a2ui-demo', 'a2ui-demo']);
+  });
+
+  it('falls back to the action namespace when the host has none', async() => {
+    const { host } = mountHost('');
+
+    host.onAction(action('review_create', {
+      ...nginx, expose: 'no', namespace: 'a2ui-shop'
+    }));
+    await flush();
+
+    expect(mockStore.dispatch.mock.calls.map(([, req]) => req.data.metadata.namespace)).toStrictEqual(['a2ui-shop']);
+  });
+
+  it('creates nothing until the user confirms', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', { ...nginx, expose: 'no' }));
+    await flush();
+
+    expect(mockStore.dispatch.mock.calls.every(([, req]) => req.url.endsWith('?dryRun=All'))).toBe(true);
+  });
+
+  it('creates the resources on confirm and closes the review', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', { ...nginx, expose: 'no' }));
+    await flush();
+    mockStore.dispatch.mockClear();
+    const confirming = host.create.confirm();
+
+    await flush();
+    host.rollout.stop();
+    await confirming;
+    await nextTick();
+
+    expect({
+      open:   host.create.open.value,
+      create: mockStore.dispatch.mock.calls[0][1].url,
+      links:  host.writtenLinks.value.map((l) => l.label),
+    }).toStrictEqual({
+      open: false, create: '/v1/apps.deployment', links: ['Deployment web']
+    });
+  });
+
+  it('rejects an invalid create without asking Kubernetes', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', { ...nginx, name: 'Not A DNS Label' }));
+    await flush();
+
+    expect({ ok: host.create.plan.value?.ok, requests: mockStore.dispatch.mock.calls.length }).toStrictEqual({ ok: false, requests: 0 });
+  });
+});

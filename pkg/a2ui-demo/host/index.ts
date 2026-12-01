@@ -1,0 +1,9 @@
+// What a Dashboard page or extension needs to host agent-generated UI: catalogs, live status
+// and the browser-side write gate. Used by the demo page and by rancher-ai-ui (Liz).
+export { useDashboardA2uiHost, GATE_ACTION_NAMES } from './use-dashboard-a2ui-host';
+export type { DashboardA2uiHost, DashboardA2uiHostOptions } from './use-dashboard-a2ui-host';
+export { createStoreResourceResolver } from './store-resource-status';
+export { createClusterClient } from './cluster-client';
+export type { ClusterClient } from './cluster-client';
+export { default as A2uiHostDialogs } from './A2uiHostDialogs.vue';
+export { default as A2uiRolloutCard } from './A2uiRolloutCard.vue';

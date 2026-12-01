@@ -1,0 +1,393 @@
+import { computed, ref, shallowRef } from 'vue';
+import { useStore } from 'vuex';
+import { useI18n } from '@shell/composables/useI18n';
+import type { ActionPayload } from '@a2ui/web_core/state';
+import { dashboardVueCatalog, provideLiveResourceStatus, rancherVueCatalog } from '../rancher-catalog';
+import { createClusterTools, RESOURCE_TYPES, reviewCopy } from '../live/cluster-tools';
+import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
+import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
+import { planCreate, type CreatePlan } from '../live/create-plan';
+import { applyCreate, dryRunCreate } from '../live/apply-create';
+import type { LogEntry } from '../pages/types';
+import { createClusterClient } from './cluster-client';
+import { createStoreResourceResolver } from './store-resource-status';
+
+export type Validation = 'pending' | 'valid' | 'invalid';
+
+export interface DashboardA2uiHostOptions {
+  /**
+   * The namespace writes go to: the demo page's namespace field, or the chat's namespace context
+   * in Liz. When it returns nothing, the action's own `namespace` is used, and the user still
+   * sees it in the review before anything is written.
+   */
+  namespace: () => string | undefined;
+  /** Receives one entry per review step, for a host that shows an event log. */
+  onLog?: (entry: LogEntry) => void;
+}
+
+/**
+ * Action names the browser handles itself; every other action belongs to the agent. The prompts
+ * learn them from gate-actions.json, and a test keeps the two lists in step. `review_patch` is
+ * the replay fixture's older name for `review_change`.
+ */
+export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_patch'];
+
+/**
+ * What a Dashboard page needs to host agent-generated UI: the catalogs, live resource status,
+ * and the browser-side write gate (Dashboard builds the change or the resources, Kubernetes
+ * dry-runs them, the user confirms, then the rollout is tracked). Render `A2uiHostDialogs`
+ * with the returned host, and pass `onAction` to `useA2uiSession` before the agent's handler.
+ */
+export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
+  const store = useStore();
+  const { t } = useI18n(store);
+  const client = createClusterClient(store);
+  const log = (entry: LogEntry) => options.onLog?.(entry);
+
+  provideLiveResourceStatus(createStoreResourceResolver(store));
+
+  const namespaceFor = (action: ActionPayload) => {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+
+    return options.namespace() || (typeof context.namespace === 'string' ? context.namespace : '');
+  };
+  const toolsFor = (namespace: string) => createClusterTools(client.get, namespace, client.logs);
+
+  // Targets already written in this session, so a second press of the same button can't apply twice.
+  const appliedTargets = ref<string[]>([]);
+  const targetKey = (kind: string, ns: string, name: string) => `${ kind }/${ ns }/${ name }`;
+  const isTargetApplied = (kind: string, ns: string, name: string) => appliedTargets.value.includes(targetKey(kind, ns, name));
+  // The last confirmed write, so the rollout card can word it and link to what it touched.
+  const lastWrite = ref<{ type: 'change' | 'create'; resources: { kind: string; namespace: string; name: string }[] }>();
+
+  const review = shallowRef<ChangePlan>();
+  const reviewOpen = ref(false);
+  const validation = ref<Validation>();
+  const validationError = ref<string>();
+  const applying = ref(false);
+  const applyError = ref<string>();
+
+  const creation = shallowRef<CreatePlan>();
+  const createOpen = ref(false);
+  const createValidation = ref<Validation>();
+  const createValidationError = ref<string>();
+  const creating = ref(false);
+  const createError = ref<string>();
+
+  let rolloutNamespace = '';
+  let lastRolloutKey = '';
+  const rollout = useRolloutTracker({
+    poll: (kind, name) => toolsFor(rolloutNamespace).getWorkloadRaw(kind, name),
+    onUpdate(next) {
+      const key = `${ next.ready }/${ next.desired }/${ next.updated }/${ next.complete }`;
+
+      if (key === lastRolloutKey) {
+        return;
+      }
+      lastRolloutKey = key;
+      log({
+        kind:    'review',
+        summary: next.complete ? t('a2uiDemo.live.rolloutComplete', {
+          name: next.name, ready: next.ready, desired: next.desired
+        }, true) : t('a2uiDemo.live.rolloutProgress', {
+          name: next.name, ready: next.ready, desired: next.desired, updated: next.updated
+        }, true),
+      });
+    },
+  });
+
+  async function trackRollout(target: { kind: string; namespace: string; name: string }, generation: number) {
+    rolloutNamespace = target.namespace;
+    lastRolloutKey = '';
+    await rollout.start(target, generation);
+  }
+
+  async function openReview(action: ActionPayload) {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+    const namespace = namespaceFor(action);
+    const kind = String(context.kind ?? 'Deployment');
+    const name = String(context.name ?? '');
+
+    if (isTargetApplied(kind, namespace, name)) {
+      log({ kind: 'review', summary: t('a2uiDemo.log.duplicate', {}, true) });
+
+      return;
+    }
+
+    applyError.value = undefined;
+    validation.value = undefined;
+    validationError.value = undefined;
+
+    try {
+      review.value = namespace ? planWorkloadChange(context, await toolsFor(namespace).getResourceRaw(kind, name)) : { ok: false, reason: 'wrongTarget' };
+    } catch (e) {
+      review.value = { ok: false, reason: 'wrongTarget' };
+    }
+    reviewOpen.value = true;
+
+    const plan = review.value;
+
+    log({
+      kind:    'review',
+      summary: plan.ok ? t('a2uiDemo.live.changePlanned', {
+        name: plan.target.name, change: plan.change, from: String(plan.from), to: String(plan.to)
+      }, true) : t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true),
+      details: [JSON.stringify(context, null, 2)],
+    });
+
+    if (!plan.ok) {
+      return;
+    }
+
+    // Kubernetes validates the exact guarded patch before Apply is offered.
+    validation.value = 'pending';
+    const result = await dryRunChange(client.patch, plan);
+
+    if (review.value !== plan) {
+      return;
+    }
+    if (result.ok) {
+      review.value = { ...plan, after: reviewCopy(result.after) };
+      validation.value = 'valid';
+    } else {
+      validation.value = 'invalid';
+      validationError.value = result.message;
+    }
+    log({
+      kind:    result.ok ? 'review' : 'error',
+      summary: t(result.ok ? 'a2uiDemo.review.dryRunValid' : 'a2uiDemo.review.dryRunFailed', { detail: result.ok ? '' : result.message }, true),
+    });
+  }
+
+  async function confirmPatch() {
+    if (!review.value?.ok || applying.value || validation.value !== 'valid') {
+      return;
+    }
+
+    const plan = review.value;
+
+    if (isTargetApplied(plan.target.kind, plan.target.namespace, plan.target.name)) {
+      return;
+    }
+
+    applying.value = true;
+    applyError.value = undefined;
+
+    const result = await applyChange(client.patch, plan);
+
+    applying.value = false;
+
+    if (!result.ok) {
+      const key = result.kind === 'conflict' ? 'a2uiDemo.review.conflict' : result.kind === 'forbidden' ? 'a2uiDemo.review.forbidden' : 'a2uiDemo.review.failed';
+
+      applyError.value = t(key, { detail: result.message }, true);
+      log({
+        kind: 'error', summary: applyError.value, details: [result.message]
+      });
+
+      return;
+    }
+
+    appliedTargets.value = [...appliedTargets.value, targetKey(plan.target.kind, plan.target.namespace, plan.target.name)];
+    reviewOpen.value = false;
+    log({
+      kind:    'review',
+      summary: t('a2uiDemo.live.changeApplied', {
+        name: plan.target.name, change: plan.change, from: String(plan.from), to: String(plan.to)
+      }, true),
+      details: [JSON.stringify(result.operations, null, 2)],
+    });
+    lastWrite.value = { type: 'change', resources: [{ ...plan.target }] };
+
+    // A Service change takes effect without a rollout; workloads are tracked until ready.
+    if (plan.target.kind !== 'Service') {
+      await trackRollout(plan.target, result.generation ?? 0);
+    }
+  }
+
+  /** Builds manifests from the agent's form values in this namespace, then has Kubernetes dry-run them. */
+  async function openCreate(action: ActionPayload) {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+    const plan = planCreate(context, namespaceFor(action));
+
+    createError.value = undefined;
+    createValidation.value = undefined;
+    createValidationError.value = undefined;
+    creation.value = plan;
+    createOpen.value = true;
+    log({
+      kind:    'review',
+      summary: plan.ok ? t('a2uiDemo.create.planned', { name: plan.spec.name, count: plan.resources.length }, true) : t(`a2uiDemo.create.rejected.${ plan.reason }`, {}, true),
+      details: [JSON.stringify(context, null, 2)],
+    });
+
+    if (!plan.ok) {
+      return;
+    }
+    if (isTargetApplied('Deployment', plan.spec.namespace, plan.spec.name)) {
+      createValidation.value = 'invalid';
+      createValidationError.value = t('a2uiDemo.log.duplicate', {}, true);
+
+      return;
+    }
+
+    createValidation.value = 'pending';
+    const result = await dryRunCreate(client.post, plan);
+
+    if (creation.value !== plan) {
+      return;
+    }
+    if (result.ok) {
+      creation.value = { ...plan, dryRun: result.results };
+      createValidation.value = 'valid';
+    } else {
+      createValidation.value = 'invalid';
+      createValidationError.value = `${ result.resource }: ${ result.message }`;
+    }
+    log({
+      kind:    result.ok ? 'review' : 'error',
+      summary: result.ok ? t('a2uiDemo.create.dryRunValid', {}, true) : t('a2uiDemo.create.dryRunFailed', { detail: createValidationError.value }, true),
+    });
+  }
+
+  async function confirmCreate() {
+    const plan = creation.value;
+
+    if (!plan?.ok || creating.value || createValidation.value !== 'valid') {
+      return;
+    }
+
+    creating.value = true;
+    createError.value = undefined;
+    const result = await applyCreate(client.post, plan);
+
+    creating.value = false;
+
+    if (!result.ok) {
+      createError.value = t(`a2uiDemo.create.failed.${ result.kind }`, {
+        resource: result.resource, detail: result.message, created: result.created.join(', ') || '—'
+      }, true);
+      log({
+        kind: 'error', summary: createError.value, details: [result.message]
+      });
+
+      return;
+    }
+
+    const target = {
+      kind: 'Deployment', namespace: plan.spec.namespace, name: plan.spec.name
+    };
+
+    appliedTargets.value = [...appliedTargets.value, targetKey(target.kind, target.namespace, target.name)];
+    createOpen.value = false;
+    log({
+      kind:    'review',
+      summary: t('a2uiDemo.create.created', { resources: plan.resources.map((r) => `${ r.kind }/${ r.metadata.name }`).join(', ') }, true),
+    });
+    lastWrite.value = {
+      type:      'create',
+      resources: plan.resources.map((r) => ({
+        kind: r.kind, namespace: r.metadata.namespace, name: r.metadata.name
+      })),
+    };
+    await trackRollout(target, result.results[0]?.metadata?.generation ?? 1);
+  }
+
+  function closeReview() {
+    if (reviewOpen.value && !applying.value) {
+      reviewOpen.value = false;
+      log({ kind: 'review', summary: t('a2uiDemo.log.cancelled', {}, true) });
+    }
+  }
+
+  function closeCreate() {
+    if (createOpen.value && !creating.value) {
+      createOpen.value = false;
+      log({ kind: 'review', summary: t('a2uiDemo.log.cancelled', {}, true) });
+    }
+  }
+
+  /** Handles a write-gate action in the browser and returns true; returns false for the agent's actions. */
+  function onAction(action: ActionPayload): boolean {
+    switch (action.name) {
+    case 'review_change':
+    case 'review_patch':
+      openReview(action);
+
+      return true;
+    case 'review_create':
+      openCreate(action);
+
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  // Detail-page links for what the last write touched, through Dashboard's own route.
+  const writtenLinks = computed(() => (lastWrite.value?.resources ?? []).flatMap((r) => {
+    const resource = RESOURCE_TYPES[r.kind];
+
+    return resource ? [{
+      key:   `${ r.kind }/${ r.namespace }/${ r.name }`,
+      label: `${ r.kind } ${ r.name }`,
+      to:    {
+        name:   'c-cluster-product-resource-namespace-id',
+        params: {
+          cluster: store.getters['clusterId'], product: 'explorer', resource, namespace: r.namespace, id: r.name
+        },
+      },
+    }] : [];
+  }));
+
+  const rolloutPercent = computed(() => {
+    const s = rollout.status.value;
+
+    if (!s || s.desired <= 0) {
+      return rollout.state.value === 'ready' ? 100 : 0;
+    }
+
+    return Math.min(100, Math.round((s.ready / s.desired) * 100));
+  });
+
+  /** One sentence for the rollout, or empty while no rollout is being tracked. */
+  const rolloutText = computed(() => {
+    const s = rollout.status.value;
+
+    switch (rollout.state.value) {
+    case 'rolling':
+      return s ? t('a2uiDemo.live.rolloutProgress', {
+        name: s.name, ready: s.ready, desired: s.desired, updated: s.updated
+      }, true) : t('a2uiDemo.live.rolloutStarting');
+    case 'ready':
+      return s ? t('a2uiDemo.live.rolloutComplete', {
+        name: s.name, ready: s.ready, desired: s.desired
+      }, true) : '';
+    case 'timeout':
+      return t('a2uiDemo.live.rolloutTimeout');
+    case 'error':
+      return rollout.error.value ?? '';
+    default:
+      return '';
+    }
+  });
+
+  return {
+    catalogs:   [rancherVueCatalog, dashboardVueCatalog],
+    onAction,
+    rollout,
+    rolloutPercent,
+    rolloutText,
+    writtenLinks,
+    isCreate:   computed(() => lastWrite.value?.type === 'create'),
+    hasWritten: computed(() => appliedTargets.value.length > 0),
+    change:     {
+      plan: review, open: reviewOpen, validation, validationError, applying, applyError, confirm: confirmPatch, close: closeReview
+    },
+    create: {
+      plan: creation, open: createOpen, validation: createValidation, validationError: createValidationError, applying: creating, applyError: createError, confirm: confirmCreate, close: closeCreate
+    },
+  };
+}
+
+export type DashboardA2uiHost = ReturnType<typeof useDashboardA2uiHost>;
