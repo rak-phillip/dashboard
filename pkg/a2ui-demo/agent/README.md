@@ -81,6 +81,8 @@ To test the rendering without a model, switch back to llm-mock (`--set llmMock.e
 ```sh
 # Put checkout back to its broken state after a demo fix
 ➤ kubectl -n a2ui-demo delete deployment/checkout service/checkout && kubectl apply -f ../demo-cluster/checkout.yaml
+# The second demo namespace (cross-namespace views)
+➤ kubectl -n a2ui-shop delete deployment/payments && kubectl apply -f ../demo-cluster/shop.yaml
 # Remove the agent and llm-mock
 ➤ kubectl -n cattle-ai-agent-system delete aiagentconfig a2ui
 ➤ helm uninstall ai-agent llm-mock -n cattle-ai-agent-system

@@ -12,6 +12,7 @@
 #   kubectl -n a2ui-demo delete deployment/checkout service/checkout && kubectl apply -f checkout.yaml
 # Remove what the creation scenario made (every resource carries this label):
 #   kubectl -n a2ui-demo delete deploy,svc -l a2ui.rancher.io/created-by=a2ui-demo
+# A second namespace for cross-namespace views lives in shop.yaml.
 # Tear down:
 #   kubectl delete namespace a2ui-demo
 apiVersion: v1
@@ -28,6 +29,9 @@ metadata:
     app: checkout
 spec:
   replicas: 3
+  # Report a stalled rollout as failed after a minute, not the default ten,
+  # so a freshly reset demo reads "Error" rather than "Updating" (gap log A43).
+  progressDeadlineSeconds: 60
   selector:
     matchLabels:
       app: checkout
@@ -87,6 +91,9 @@ metadata:
     app: inventory
 spec:
   replicas: 1
+  # Report a stalled rollout as failed after a minute, not the default ten,
+  # so a freshly reset demo reads "Error" rather than "Updating" (gap log A43).
+  progressDeadlineSeconds: 60
   selector:
     matchLabels:
       app: inventory

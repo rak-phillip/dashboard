@@ -1,0 +1,75 @@
+# Second disposable namespace for the A2UI hack week's cross-namespace views
+# (plan stretch D): one healthy and one crash-looping workload, so a view
+# grouped by namespace has something healthy and something broken to show.
+# The payments container exits at start-up with a configuration error.
+# Apply only to a throwaway cluster:
+#   kubectl apply -f shop.yaml
+# Reset after a fix:
+#   kubectl -n a2ui-shop delete deployment/payments && kubectl apply -f shop.yaml
+# Tear down:
+#   kubectl delete namespace a2ui-shop
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: a2ui-shop
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  namespace: a2ui-shop
+  labels:
+    app: catalog
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      containers:
+        - name: catalog
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments
+  namespace: a2ui-shop
+  labels:
+    app: payments
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: payments
+  template:
+    metadata:
+      labels:
+        app: payments
+    spec:
+      containers:
+        - name: payments
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          command: ["sh", "-c", "echo 'payments: missing PAYMENTS_GATEWAY_URL' >&2; exit 1"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
