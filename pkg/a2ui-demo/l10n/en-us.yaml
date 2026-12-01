@@ -106,6 +106,12 @@ a2uiDemo:
       invalidStorage: 'Storage "{detail}" needs an absolute path and a size such as 512Mi or 10Gi, up to 100Gi.'
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
+  investigate:
+    tab: Investigate
+    intro: 'Ask the agent why {kind} {name} is or isn''t healthy. It answers here, with Rancher components, and can offer a fix that you review and confirm.'
+    notice: 'Claude (Opus 5.5 on Vertex AI) reads {namespace} read-only with your permissions; nothing is sent until you press Diagnose. Use disposable clusters only.'
+    diagnose: Diagnose
+    prompt: 'Why isn''t {kind} {name} in {namespace} healthy? Diagnose it, and offer a fix if Dashboard can make it. If it is healthy, say so and show its current state.'
   views:
     pageTitle: Saved views
     save: Save view

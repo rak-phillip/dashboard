@@ -1,0 +1,177 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useStore } from 'vuex';
+import { RcButton } from '@components/RcButton';
+import { RcSection } from '@components/RcSection';
+import { Banner } from '@components/Banner';
+import { LabeledInput } from '@components/Form/LabeledInput';
+import { useI18n } from '@shell/composables/useI18n';
+import { A2uiSurface } from '../a2ui-vue';
+import {
+  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+} from '../host';
+import { WORKLOAD_TYPES } from '../live/cluster-tools';
+import { useRelayConversation } from '../live/use-relay-conversation';
+
+// An "Investigate" tab on workload detail pages: the agent's diagnosis renders where the user
+// already is. Opening the tab calls nothing; the model runs only when the user presses Diagnose.
+const props = defineProps<{
+  resource: { type?: string; metadata?: { name?: string; namespace?: string } };
+}>();
+
+const { t } = useI18n(useStore());
+
+const namespace = computed(() => props.resource?.metadata?.namespace ?? '');
+const name = computed(() => props.resource?.metadata?.name ?? '');
+const kind = computed(() => Object.keys(WORKLOAD_TYPES).find((k) => WORKLOAD_TYPES[k] === props.resource?.type) ?? 'Deployment');
+
+const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
+const {
+  session, live, busy, status, ask, surfaceMessages, askedPrompt
+} = useRelayConversation({ host, namespace: () => namespace.value });
+
+const started = computed(() => live.turnCount.value > 0);
+const followUp = ref('');
+
+function diagnose() {
+  ask(t('a2uiDemo.investigate.prompt', {
+    kind: kind.value, name: name.value, namespace: namespace.value
+  }, true));
+}
+
+function askFollowUp() {
+  const prompt = followUp.value.trim();
+
+  if (prompt && !busy.value) {
+    followUp.value = '';
+    ask(prompt);
+  }
+}
+</script>
+
+<template>
+  <div
+    class="investigate-tab"
+    data-testid="a2ui-investigate-tab"
+  >
+    <template v-if="!started">
+      <p>{{ t('a2uiDemo.investigate.intro', { kind, name }, true) }}</p>
+      <p class="notice">
+        {{ t('a2uiDemo.investigate.notice', { namespace }, true) }}
+      </p>
+      <RcButton
+        variant="primary"
+        :disabled="busy || !name || !namespace"
+        data-testid="a2ui-investigate-diagnose"
+        @click="diagnose"
+      >
+        {{ t('a2uiDemo.investigate.diagnose') }}
+      </RcButton>
+    </template>
+    <form
+      v-else
+      class="follow-up"
+      @submit.prevent="askFollowUp"
+    >
+      <LabeledInput
+        v-model:value="followUp"
+        class="follow-up-input"
+        :label="t('a2uiDemo.live.followUp')"
+        :placeholder="t('a2uiDemo.live.followUpPlaceholder', {}, true)"
+        :disabled="busy"
+        :require-dirty="false"
+      />
+      <RcButton
+        variant="primary"
+        type="submit"
+        :disabled="busy || !followUp.trim()"
+      >
+        {{ t('a2uiDemo.live.send') }}
+      </RcButton>
+    </form>
+    <p
+      class="status"
+      aria-live="polite"
+      data-testid="a2ui-investigate-status"
+    >
+      {{ status }}
+    </p>
+    <Banner
+      v-if="live.failure.value"
+      color="error"
+      :label="live.failure.value.message"
+    />
+    <A2uiRolloutCard :host="host" />
+    <div
+      v-if="session.surfaces.value.length"
+      class="surfaces"
+      :class="{ 'is-busy': busy }"
+      :aria-busy="busy"
+      :inert="busy || undefined"
+    >
+      <A2uiSaveView
+        v-if="!busy"
+        :host="host"
+        :messages="surfaceMessages"
+        :namespace="namespace"
+        :prompt="askedPrompt"
+        source="Investigate tab"
+      />
+      <RcSection
+        type="primary"
+        mode="no-header"
+        background="primary"
+        :expandable="false"
+      >
+        <A2uiSurface
+          v-for="surface in session.surfaces.value"
+          :key="surface.id"
+          :surface="surface"
+          :catalogs="session.catalogs"
+        />
+      </RcSection>
+    </div>
+    <A2uiHostDialogs :host="host" />
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.investigate-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+
+  > .surfaces,
+  > .follow-up,
+  > .rollout-card {
+    align-self: stretch;
+  }
+}
+
+.notice,
+.status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.follow-up {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .follow-up-input {
+    flex: 1 1 auto;
+  }
+}
+
+.surfaces {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &.is-busy > * {
+    opacity: 0.45;
+  }
+}
+</style>

@@ -1,8 +1,9 @@
 import { importTypes } from '@rancher/auto-import';
-import { IPlugin } from '@shell/core/types';
+import { IPlugin, TabLocation } from '@shell/core/types';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import { ProductChildCustomPage, ProductChildGroup } from '@shell/core/plugin-products-external';
 import { SAVED_VIEW_ROUTE } from './host/nav-views';
+import { WORKLOAD_TYPES } from './live/cluster-tools';
 
 const viewsPage: ProductChildCustomPage = {
   name:      'a2ui-views',
@@ -32,5 +33,14 @@ export default function(extension: IPlugin) {
     params:    { product: EXPLORER },
     meta:      { product: EXPLORER },
     component: () => import('./pages/ViewsPage.vue'),
+  });
+
+  // The agent's diagnosis on the workload's own detail page; the model runs only on Diagnose.
+  extension.addTab(TabLocation.RESOURCE_DETAIL, { product: [EXPLORER], resource: Object.values(WORKLOAD_TYPES) }, {
+    name:       'a2ui-investigate',
+    labelKey:   'a2uiDemo.investigate.tab',
+    weight:     -10,
+    showHeader: true,
+    component:  () => import('./pages/InvestigateTab.vue'),
   });
 }
