@@ -1,6 +1,7 @@
 a2uiDemo:
   nav:
     label: A2UI Demo
+    views: Views
   page:
     title: Generative UI troubleshooting
     replayBadge: Replayed fixture
@@ -106,6 +107,7 @@ a2uiDemo:
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
   views:
+    pageTitle: Saved views
     save: Save view
     saveTitle: Save this view
     saveNotice: 'Saves the layout and the resources it shows as a ConfigMap in {namespace}. Anyone who can read ConfigMaps there can open it; live parts show the cluster as it is when the view is opened, and text the agent wrote stays as written.'

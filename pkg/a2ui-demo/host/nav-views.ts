@@ -1,0 +1,88 @@
+import type { Store } from 'vuex';
+import { NAME as EXPLORER } from '@shell/config/product/explorer';
+import type { SavedView, SavedViews } from './saved-views';
+
+export const A2UI_NAV_GROUP = `${ EXPLORER }-a2ui-demo`;
+export const SAVED_VIEW_ROUTE = 'c-cluster-explorer-a2ui-view';
+const NAV_PREFIX = 'a2ui-saved-view:';
+
+/**
+ * Syncs saved views into Explorer's side navigation as dynamic sub-items under A2UI Demo.
+ *
+ * Dashboard's extendProduct API is static at load time and type-map has no removeVirtualType
+ * mutation (logged in gap-log.md), so removals prune our own prefixed entries from type-map state
+ * while additions go through the normal type-map/virtualType and type-map/basicType mutations.
+ */
+export function syncSavedViewsNav(store: Store<any>, views: readonly SavedView[]) {
+  const typeMap = store.state?.['type-map'];
+
+  if (!typeMap) {
+    return;
+  }
+
+  const desired = new Set(views.map((v) => `${ NAV_PREFIX }${ v.namespace }/${ v.id }`));
+
+  const virtuals: { name?: string }[] | undefined = typeMap.virtualTypes?.[EXPLORER];
+
+  if (Array.isArray(virtuals)) {
+    for (let i = virtuals.length - 1; i >= 0; i--) {
+      const name = virtuals[i]?.name;
+
+      if (typeof name === 'string' && name.startsWith(NAV_PREFIX) && !desired.has(name)) {
+        virtuals.splice(i, 1);
+      }
+    }
+  }
+
+  const basics: Record<string, string> | undefined = typeMap.basicTypes?.[EXPLORER];
+
+  if (basics) {
+    for (const key of Object.keys(basics)) {
+      if (key.startsWith(NAV_PREFIX) && !desired.has(key)) {
+        delete basics[key];
+      }
+    }
+  }
+
+  views.forEach((view, index) => {
+    const name = `${ NAV_PREFIX }${ view.namespace }/${ view.id }`;
+
+    store.commit('type-map/virtualType', {
+      product: EXPLORER,
+      obj:     {
+        name,
+        label:  view.title,
+        group:  A2UI_NAV_GROUP,
+        weight: Math.max(1, 90 - index),
+        exact:  true,
+        route:  {
+          name:   SAVED_VIEW_ROUTE,
+          params: {
+            product:   EXPLORER,
+            namespace: view.namespace,
+            viewId:    view.id,
+          },
+        },
+      },
+    });
+    store.commit('type-map/basicType', {
+      product: EXPLORER,
+      group:   A2UI_NAV_GROUP,
+      types:   [name],
+    });
+  });
+}
+
+/** Fetches saved views for a namespace and updates the side navigation; ignores errors quietly. */
+export async function refreshSavedViewsNav(store: Store<any>, views: SavedViews, namespace: string) {
+  const ns = namespace.trim();
+
+  if (!ns) {
+    return;
+  }
+  try {
+    syncSavedViewsNav(store, await views.list(ns));
+  } catch {
+    // Side-nav sync is best-effort; the Views page itself surfaces list errors.
+  }
+}

@@ -11,3 +11,6 @@ export { DEMO_INGRESS_DOMAIN } from './demo-config';
 export { default as A2uiSaveView } from './A2uiSaveView.vue';
 export { createSavedViews } from './saved-views';
 export type { SavedView, SavedViews } from './saved-views';
+export {
+  A2UI_NAV_GROUP, SAVED_VIEW_ROUTE, refreshSavedViewsNav, syncSavedViewsNav
+} from './nav-views';

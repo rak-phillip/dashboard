@@ -1,19 +1,32 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue';
+import { onMounted, ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
 import { LabeledInput } from '@components/Form/LabeledInput';
 import { useI18n } from '@shell/composables/useI18n';
-import { A2uiHostDialogs, A2uiRolloutCard, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost } from '../host';
+import { NAME as EXPLORER } from '@shell/config/product/explorer';
+import {
+  A2uiHostDialogs, A2uiRolloutCard, DEMO_INGRESS_DOMAIN, SAVED_VIEW_ROUTE, syncSavedViewsNav, useDashboardA2uiHost
+} from '../host';
 import type { SavedView } from '../host/saved-views';
 import SavedViewSurface from './SavedViewSurface.vue';
 
-// Saved views in a namespace: open one without a model call, ask its prompt again, or delete it.
+// Saved views in a namespace: open one without a model call, interact live on demand, regenerate or delete.
+const props = defineProps<{
+  selectedNamespace?: string;
+  selectedViewId?: string;
+}>();
+
 const emit = defineEmits<{ regenerate: [request: { namespace: string; prompt: string }] }>();
 
-const { t } = useI18n(useStore());
-const namespace = ref('a2ui-demo');
+const route = useRoute();
+const router = useRouter();
+const store = useStore();
+const { t } = useI18n(store);
+
+const namespace = ref(props.selectedNamespace || 'a2ui-demo');
 const views = shallowRef<SavedView[]>([]);
 const opened = shallowRef<SavedView>();
 const viewRun = ref(0);
@@ -22,12 +35,31 @@ const error = ref<string>();
 
 const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
 
+function openView(view: SavedView) {
+  opened.value = view;
+  if (route.params.viewId !== view.id || route.params.namespace !== view.namespace) {
+    router.replace({
+      name:   SAVED_VIEW_ROUTE,
+      params: {
+        cluster:   route.params.cluster,
+        product:   EXPLORER,
+        namespace: view.namespace,
+        viewId:    view.id,
+      },
+    });
+  }
+}
+
 async function refresh() {
   loading.value = true;
   error.value = undefined;
   try {
     views.value = await host.views.list(namespace.value.trim());
-    if (opened.value && !views.value.some((v) => v.id === opened.value?.id)) {
+    syncSavedViewsNav(store, views.value);
+
+    if (props.selectedViewId) {
+      opened.value = views.value.find((v) => v.id === props.selectedViewId);
+    } else if (opened.value && !views.value.some((v) => v.id === opened.value?.id)) {
       opened.value = undefined;
     }
   } catch (e) {
@@ -42,12 +74,39 @@ async function remove(view: SavedView) {
     await host.views.remove(view);
     if (opened.value?.id === view.id) {
       opened.value = undefined;
+      if (route.name === SAVED_VIEW_ROUTE) {
+        router.replace({
+          name:   'c-cluster-explorer-a2ui-views',
+          params: { cluster: route.params.cluster, product: EXPLORER },
+        });
+      }
     }
     await refresh();
   } catch (e) {
     error.value = (e as { message?: string })?.message ?? String(e);
   }
 }
+
+watch(() => [props.selectedNamespace, props.selectedViewId] as const, async([nextNs, nextId]) => {
+  if (nextNs && nextNs !== namespace.value) {
+    namespace.value = nextNs;
+    await refresh();
+
+    return;
+  }
+  if (nextId) {
+    const match = views.value.find((v) => v.id === nextId);
+
+    if (match) {
+      opened.value = match;
+      viewRun.value++;
+    } else {
+      await refresh();
+    }
+  } else {
+    opened.value = undefined;
+  }
+});
 
 onMounted(refresh);
 </script>
@@ -97,7 +156,7 @@ onMounted(refresh);
           :class="{ active: opened?.id === view.id }"
           :aria-current="opened?.id === view.id || undefined"
           data-testid="a2ui-view-entry"
-          @click="opened = view"
+          @click="openView(view)"
         >
           <span class="entry-text">
             <span class="entry-title">{{ view.title }}</span>

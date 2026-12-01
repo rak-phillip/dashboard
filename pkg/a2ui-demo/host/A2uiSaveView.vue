@@ -8,6 +8,7 @@ import { LabeledInput } from '@components/Form/LabeledInput';
 import { useI18n } from '@shell/composables/useI18n';
 import type { DashboardA2uiHost } from './use-dashboard-a2ui-host';
 import type { SavedView } from './saved-views';
+import { refreshSavedViewsNav } from './nav-views';
 
 // Keeps the surface drawn by `messages` as a saved view in `namespace`.
 const props = defineProps<{
@@ -20,7 +21,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ saved: [view: SavedView] }>();
 
-const { t } = useI18n(useStore());
+const store = useStore();
+const { t } = useI18n(store);
 const open = ref(false);
 const title = ref('');
 const saving = ref(false);
@@ -55,6 +57,7 @@ async function save() {
     saved.value = view.title;
     open.value = false;
     emit('saved', view);
+    refreshSavedViewsNav(store, props.host.views, props.namespace);
   } catch (e) {
     error.value = (e as { message?: string })?.message ?? String(e);
   } finally {

@@ -72,6 +72,12 @@ export default {
       }
     },
 
+    virtualTypeKeys(a, b) {
+      if ( !sameContents(a, b) ) {
+        this.queueUpdate();
+      }
+    },
+
     /**
      * Note - There's no watch on prefs, so this only catches in session changes
      */
@@ -186,6 +192,13 @@ export default {
 
     allNavLinksIds() {
       return this.allNavLinks.map((a) => a.id);
+    },
+
+    virtualTypeKeys() {
+      const product = this.rootProduct?.name || this.productId;
+      const list = this.$store.state['type-map']?.virtualTypes?.[product] || [];
+
+      return list.map((v) => `${ v.name }:${ v.label || v.labelKey || '' }`);
     },
 
     /**

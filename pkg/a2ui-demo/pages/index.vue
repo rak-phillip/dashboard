@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { useI18n } from '@shell/composables/useI18n';
+import { createClusterClient, createSavedViews, refreshSavedViewsNav } from '../host';
 import DemoRun from './DemoRun.vue';
 import LiveRun from './LiveRun.vue';
-import ViewsRun from './ViewsRun.vue';
 
-type Mode = 'replay' | 'live' | 'views';
+type Mode = 'replay' | 'live';
 
 const MODES: { mode: Mode; label: string; badge: string }[] = [
   {
@@ -16,16 +17,22 @@ const MODES: { mode: Mode; label: string; badge: string }[] = [
   {
     mode: 'live', label: 'a2uiDemo.page.modeLive', badge: 'a2uiDemo.page.liveBadge'
   },
-  {
-    mode: 'views', label: 'a2uiDemo.page.modeViews', badge: 'a2uiDemo.page.viewsBadge'
-  },
 ];
 
-const { t } = useI18n(useStore());
-const mode = ref<Mode>('replay');
+const route = useRoute();
+const store = useStore();
+const { t } = useI18n(store);
+
+const queryMode = route.query.mode === 'live' ? 'live' : 'replay';
+const queryNamespace = typeof route.query.namespace === 'string' ? route.query.namespace : '';
+const queryPrompt = typeof route.query.prompt === 'string' ? route.query.prompt : '';
+
+const mode = ref<Mode>(queryMode);
 const run = ref(0);
 // A saved view's prompt, asked again in Live mode ("Regenerate").
-const regenerate = ref<{ namespace: string; prompt: string }>();
+const regenerate = ref<{ namespace: string; prompt: string } | undefined>(
+  queryMode === 'live' && queryNamespace && queryPrompt ? { namespace: queryNamespace, prompt: queryPrompt } : undefined,
+);
 
 function choose(next: Mode) {
   if (next !== mode.value) {
@@ -35,10 +42,11 @@ function choose(next: Mode) {
   }
 }
 
-function onRegenerate(request: { namespace: string; prompt: string }) {
-  choose('live');
-  regenerate.value = request;
-}
+onMounted(() => {
+  const views = createSavedViews(createClusterClient(store));
+
+  refreshSavedViewsNav(store, views, queryNamespace || 'a2ui-demo');
+});
 </script>
 
 <template>
@@ -71,14 +79,10 @@ function onRegenerate(request: { namespace: string; prompt: string }) {
       @reset="run++"
     />
     <LiveRun
-      v-else-if="mode === 'live'"
+      v-else
       :key="`live-${ run }`"
       :ask-first="regenerate"
       @reset="run++"
-    />
-    <ViewsRun
-      v-else
-      @regenerate="onRegenerate"
     />
   </div>
 </template>
