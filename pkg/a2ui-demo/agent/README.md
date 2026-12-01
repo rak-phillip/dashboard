@@ -1,21 +1,21 @@
 # Run the A2UI agent in the Rancher AI Assistant (how-to)
 
-How to make Liz, the Rancher AI Assistant, answer with A2UI surfaces from a real model, and check those answers from a script. It assumes a Rancher you can install charts on (the hack week used `prak-2.17-a2ui`, with the `a2ui-demo` namespace from `../demo-cluster`), and rancher-ai-ui running from the `task/a2ui-output-channel` branch. Why this design: SUSE vault, *2026-12-01 A2UI as the Next Version of ui-tools — Design Note*. Findings: `../docs/gap-log.md` (A22–A39).
+Use this guide to make Liz, the Rancher AI Assistant, answer with A2UI surfaces from a real model and validate those answers from a script. Prerequisites: a Rancher instance where you can install charts (the hack week used `prak-2.17-a2ui`, with the `a2ui-demo` namespace from `../demo-cluster`), and rancher-ai-ui running from the `task/a2ui-output-channel` branch. For design rationale, see *2026-12-01 A2UI as the Next Version of ui-tools — Design Note* in the SUSE vault. For findings, see `../docs/gap-log.md` (A22–A39).
 
 | File | What it does |
 |---|---|
-| `prompt.md` | The agent's instructions: answer format, A2UI rules, buttons, layouts |
-| `apply-agent.mjs` | Creates or updates the `a2ui` `AIAgentConfig` ("Rancher (A2UI)") from `prompt.md` plus the client capabilities |
+| `prompt.md` | Defines the agent's instructions: answer format, A2UI rules, buttons, and layouts |
+| `apply-agent.mjs` | Creates or updates the `a2ui` `AIAgentConfig` ("Rancher (A2UI)") from `prompt.md` and the client capabilities |
 | `e2e.mjs` | Sends prompts to the agent and validates each answer's `<a2ui>` block with web_core |
-| `refresh-vertex-token.sh` | Puts a fresh Vertex AI token into the agent and restarts it |
-| `push-mock-answer.mjs` | Queues a scripted answer in llm-mock, for testing without a model |
-| `lib.mjs` | Shared helpers; loads `ws` and `@a2ui/web_core` from the dashboard's root `node_modules` |
+| `refresh-vertex-token.sh` | Updates the agent with a fresh Vertex AI token and restarts it |
+| `push-mock-answer.mjs` | Queues a scripted answer in llm-mock for testing without a model |
+| `lib.mjs` | Provides shared helpers and loads `ws` and `@a2ui/web_core` from the dashboard's root `node_modules` |
 
-All commands run from this folder. Download a kubeconfig for the `local` cluster from the Rancher UI and keep it outside the repository; `$KUBECONFIG_FILE` below stands for its path.
+Run all commands from this directory. Download a kubeconfig for the `local` cluster from the Rancher UI and store it outside the repository. In the commands below, `$KUBECONFIG_FILE` refers to its path.
 
 ## 1. Install the agent and llm-mock
 
-Clone both charts somewhere outside the repository, then install them the way rancher-ai-ui's CI does (`.github/scripts/deploy-rancher-ai.sh`, without its namespace delete):
+Clone both charts outside the repository, then install them the same way rancher-ai-ui's CI does (`.github/scripts/deploy-rancher-ai.sh`, without deleting the namespace):
 
 ```sh
 ➤ git clone --depth 1 https://github.com/rancher/rancher-ai-agent.git /tmp/a2ui/rancher-ai-agent
@@ -32,7 +32,7 @@ Clone both charts somewhere outside the repository, then install them the way ra
 
 ## 2. Point the agent at a real model
 
-The hack week used Gemini 2.5 Pro through Vertex AI's OpenAI-compatible endpoint, with a short-lived access token so no long-lived credential is stored in the cluster:
+The hack week used Gemini 2.5 Pro through Vertex AI's OpenAI-compatible endpoint with a short-lived access token, avoiding long-lived credentials in the cluster:
 
 ```sh
 ➤ helm upgrade ai-agent /tmp/a2ui/rancher-ai-agent/chart/agent -n cattle-ai-agent-system --reuse-values \
@@ -43,9 +43,9 @@ The hack week used Gemini 2.5 Pro through Vertex AI's OpenAI-compatible endpoint
 ```
 
 > [!warning]
-> The token expires after about an hour. Answers then fail; run `./refresh-vertex-token.sh $KUBECONFIG_FILE /tmp/a2ui/rancher-ai-agent/chart/agent`.
+> The token expires after about an hour, causing answers to fail. To refresh it, run `./refresh-vertex-token.sh $KUBECONFIG_FILE /tmp/a2ui/rancher-ai-agent/chart/agent`.
 
-`google/gemini-4-neon` returned 403 (billing) for the hack week project after two calls (A30). Some runs end in `No generations found in stream.` before the model writes anything (A35); send the prompt again.
+`google/gemini-4-neon` returned 403 (billing) for the hack week project after two calls (A30). Some runs end with `No generations found in stream.` before the model writes anything (A35). If that happens, send the prompt again.
 
 ## 3. Create the A2UI agent
 
@@ -54,7 +54,7 @@ The hack week used Gemini 2.5 Pro through Vertex AI's OpenAI-compatible endpoint
 ➤ node apply-agent.mjs $KUBECONFIG_FILE
 ```
 
-Run it again after editing `prompt.md` or `../rancher-catalog/dashboard-catalog.json`; the agent picks up the change without a restart. `--print` shows the manifest instead.
+Re-run the script after editing `prompt.md` or `../rancher-catalog/dashboard-catalog.json`. The agent picks up the change without a restart. Pass `--print` to show the manifest instead.
 
 ## 4. Check answers from a script
 
@@ -65,21 +65,22 @@ Run it again after editing `prompt.md` or `../rancher-catalog/dashboard-catalog.
 ➤ node e2e.mjs $KUBECONFIG_FILE --runs 3 --force-repair   # also after a valid answer, to test the repair turn
 ```
 
-Each run opens a new chat with the `a2ui` agent in the `a2ui-demo` namespace and fails on an agent error, a missing block, invalid JSON, or any web_core validation error, printing the offending component. With `--repair`, a run passes if the answer to the repair request is valid; the request text must match `repairPrompt` in rancher-ai-ui's `components/a2ui/repair.ts`.
+Each run opens a new chat with the `a2ui` agent in the `a2ui-demo` namespace. A run fails on an agent error, a missing block, invalid JSON, or any web_core validation error, and prints the offending component. With `--repair`, a run passes if the reply to the repair request is valid. The repair request text must match `repairPrompt` in rancher-ai-ui's `components/a2ui/repair.ts`.
 
 ## 5. Use it in Liz
 
-1. Start rancher-ai-ui: `PORT=8006 API=https://<rancher> yarn dev` in its worktree, and open `https://localhost:8006`.
-2. Open Liz, pick **Rancher (A2UI)** in the agent menu under the input, and ask "What's unhealthy in this namespace?".
-3. Buttons send your choice back to the agent. A fix goes through the agent's patch tool, and Liz asks you to confirm it before anything changes.
-4. If a finished answer's surface fails validation, Liz sends the errors back to the agent once, shown in the chat as "Fix the generated view", and the agent answers with a corrected surface. A second failure in a row is shown as is.
+1. Start rancher-ai-ui from its worktree with `PORT=8006 API=https://<rancher> yarn dev`, then open `https://localhost:8006`.
+2. Open Liz, select **Rancher (A2UI)** from the agent menu below the input, and ask, "What's unhealthy in this namespace?"
+3. Click a button to send your choice back to the agent. Fixes and creates open Dashboard's own review with a Kubernetes dry run, and nothing changes until you confirm.
+4. If a finished answer's surface fails validation, Liz sends the errors back to the agent once (shown in the chat as "Fix the generated view"), and the agent responds with a corrected surface. Liz shows a second consecutive failure as is.
 
-To test the rendering without a model, switch back to llm-mock (`--set llmMock.enabled=true` with `--reuse-values`) and queue an answer with `node push-mock-answer.mjs $KUBECONFIG_FILE` before each prompt.
+To test rendering without a model, switch back to llm-mock (`--set llmMock.enabled=true --set activeLlm=ollama` with `--reuse-values`; the agent ignores the mock while `activeLlm` is `generic-openai`), then run `node push-mock-answer.mjs $KUBECONFIG_FILE` to queue an answer before each prompt.
 
 ## 6. Reset or remove
 
 ```sh
 # Put checkout back to its broken state after a demo fix
+➤ export KUBECONFIG=$KUBECONFIG_FILE
 ➤ kubectl -n a2ui-demo delete deployment/checkout service/checkout && kubectl apply -f ../demo-cluster/checkout.yaml
 # The second demo namespace (cross-namespace views)
 ➤ kubectl -n a2ui-shop delete deployment/payments && kubectl apply -f ../demo-cluster/shop.yaml
