@@ -14,3 +14,6 @@ export type { SavedView, SavedViews } from './saved-views';
 export {
   A2UI_NAV_GROUP, SAVED_VIEW_ROUTE, refreshSavedViewsNav, syncSavedViewsNav
 } from './nav-views';
+export {
+  applyViewContext, checkTemplate, contextForResource, CONTEXT_PATH, type TemplateCheck, type ViewContext
+} from './view-context';

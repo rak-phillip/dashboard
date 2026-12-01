@@ -8,7 +8,7 @@ import { LabeledInput } from '@components/Form/LabeledInput';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiSurface } from '../a2ui-vue';
 import {
-  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, checkTemplate, contextForResource, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
 } from '../host';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
@@ -18,7 +18,7 @@ import PinnedView from './PinnedView.vue';
 // An "Investigate" tab on workload detail pages: the agent's diagnosis renders where the user
 // already is. Opening the tab calls nothing; the model runs only when the user presses Diagnose.
 const props = defineProps<{
-  resource: { type?: string; metadata?: { name?: string; namespace?: string } };
+  resource: { type?: string; metadata?: { name?: string; namespace?: string }; spec?: { selector?: { matchLabels?: Record<string, string> } } };
 }>();
 
 const { t } = useI18n(useStore());
@@ -30,12 +30,19 @@ const kind = computed(() => Object.keys(WORKLOAD_TYPES).find((k) => WORKLOAD_TYP
 const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
 const {
   session, live, busy, status, ask, surfaceMessages, askedPrompt
-} = useRelayConversation({ host, namespace: () => namespace.value });
+} = useRelayConversation({
+  host, namespace: () => namespace.value, context: () => context.value
+});
 
 const started = computed(() => live.turnCount.value > 0);
 
 // Views pinned to this resource, drawn before anything is asked.
 const pinned = shallowRef<SavedView[]>([]);
+// Templates for this kind, drawn with this resource as their context.
+const templates = shallowRef<SavedView[]>([]);
+const context = computed(() => contextForResource(kind.value, props.resource));
+// Whether the current surface could be saved as a template for every resource of this kind.
+const templateCheck = computed(() => checkTemplate(surfaceMessages.value, context.value));
 const resourceRef = computed(() => (props.resource?.type && name.value ? {
   kind: kind.value, type: props.resource.type, name: name.value
 } : undefined));
@@ -43,7 +50,13 @@ const resourceRef = computed(() => (props.resource?.type && name.value ? {
 onMounted(async() => {
   if (resourceRef.value && namespace.value) {
     try {
-      pinned.value = await host.views.listPinnedTo(namespace.value, resourceRef.value);
+      const [forThis, forKind] = await Promise.all([
+        host.views.listPinnedTo(namespace.value, resourceRef.value),
+        host.views.listTemplatesFor(resourceRef.value.type),
+      ]);
+
+      pinned.value = forThis;
+      templates.value = forKind;
     } catch {
       // Pinned views are a convenience; the tab still diagnoses without them.
     }
@@ -55,6 +68,11 @@ function diagnose() {
   ask(t('a2uiDemo.investigate.prompt', {
     kind: kind.value, name: name.value, namespace: namespace.value
   }, true));
+}
+
+// Asks the model to redraw the current view so it works for any resource of this kind.
+function makeTemplate() {
+  ask(t('a2uiDemo.investigate.templatePrompt', { kind: kind.value }, true));
 }
 
 function askFollowUp() {
@@ -82,6 +100,19 @@ function askFollowUp() {
         :key="view.id"
         :view="view"
         :host="host"
+      />
+    </div>
+    <div
+      v-if="templates.length"
+      class="pinned"
+    >
+      <h3>{{ t('a2uiDemo.investigate.templates', { kind }, true) }}</h3>
+      <PinnedView
+        v-for="view in templates"
+        :key="view.id"
+        :view="view"
+        :host="host"
+        :context="context"
       />
     </div>
     <template v-if="!started">
@@ -139,15 +170,28 @@ function askFollowUp() {
       :aria-busy="busy"
       :inert="busy || undefined"
     >
-      <A2uiSaveView
+      <div
         v-if="!busy"
-        :host="host"
-        :messages="surfaceMessages"
-        :namespace="namespace"
-        :prompt="askedPrompt"
-        source="Investigate tab"
-        :resource="resourceRef"
-      />
+        class="surface-actions"
+      >
+        <A2uiSaveView
+          :host="host"
+          :messages="surfaceMessages"
+          :namespace="namespace"
+          :prompt="askedPrompt"
+          source="Investigate tab"
+          :resource="resourceRef"
+          :template="resourceRef ? { kind, type: resourceRef.type, check: templateCheck } : undefined"
+        />
+        <RcButton
+          variant="secondary"
+          size="small"
+          data-testid="a2ui-investigate-make-template"
+          @click="makeTemplate"
+        >
+          {{ t('a2uiDemo.investigate.makeTemplate', { kind }, true) }}
+        </RcButton>
+      </div>
       <RcSection
         type="primary"
         mode="no-header"
@@ -179,6 +223,13 @@ function askFollowUp() {
   > .rollout-card {
     align-self: stretch;
   }
+}
+
+.surface-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .pinned {

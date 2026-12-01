@@ -9,6 +9,7 @@ import { Checkbox } from '@components/Form/Checkbox';
 import { useI18n } from '@shell/composables/useI18n';
 import type { DashboardA2uiHost } from './use-dashboard-a2ui-host';
 import { CLUSTER_VIEWS_NAMESPACE, type SavedView } from './saved-views';
+import type { TemplateCheck } from './view-context';
 import { refreshSavedViewsNav } from './nav-views';
 
 // Keeps the surface drawn by `messages` as a saved view in `namespace`.
@@ -20,6 +21,8 @@ const props = defineProps<{
   source: string;
   /** The resource the view is about, when the host knows it (the Investigate tab); offers pinning to it. */
   resource?: { kind: string; type: string; name: string };
+  /** Offers saving as a template for every resource of this kind, when the surface passes the check. */
+  template?: { kind: string; type: string; check: TemplateCheck };
 }>();
 
 const emit = defineEmits<{ saved: [view: SavedView] }>();
@@ -33,9 +36,21 @@ const error = ref<string>();
 const saved = ref<string>();
 const pinClusterDashboard = ref(false);
 const pinResource = ref(false);
+const asTemplate = ref(false);
 
 // Pinned to the cluster dashboard, a view is stored where everyone with access can read it.
-const storedIn = computed(() => (pinClusterDashboard.value ? CLUSTER_VIEWS_NAMESPACE : props.namespace));
+const storedIn = computed(() => (pinClusterDashboard.value || asTemplate.value ? CLUSTER_VIEWS_NAMESPACE : props.namespace));
+
+// Why the surface can't be a template yet, or nothing when it can.
+const templateProblem = computed(() => {
+  const check = props.template?.check;
+
+  if (!check || check.ok) {
+    return '';
+  }
+
+  return check.reason === 'literal' ? t('a2uiDemo.views.templateLiteral', { found: check.found.join(', ') }, true) : t('a2uiDemo.views.templateNoContext', {}, true);
+});
 
 // The first titled component (usually a Section) names the view; otherwise the prompt does.
 const suggestedTitle = computed(() => {
@@ -50,6 +65,7 @@ function start() {
   error.value = undefined;
   pinClusterDashboard.value = false;
   pinResource.value = false;
+  asTemplate.value = false;
   open.value = true;
 }
 
@@ -69,6 +85,7 @@ async function save() {
       pins:      {
         clusterDashboard: pinClusterDashboard.value || undefined,
         resource:         pinResource.value && props.resource ? { type: props.resource.type, name: props.resource.name } : undefined,
+        template:         asTemplate.value && props.template ? { type: props.template.type } : undefined,
       },
     });
 
@@ -118,16 +135,29 @@ async function save() {
         <Checkbox
           v-model:value="pinClusterDashboard"
           :label="t('a2uiDemo.views.pinClusterDashboard', { namespace: CLUSTER_VIEWS_NAMESPACE }, true)"
-          :disabled="pinResource"
+          :disabled="pinResource || asTemplate"
           data-testid="a2ui-save-view-pin-cluster"
         />
         <Checkbox
           v-if="resource"
           v-model:value="pinResource"
           :label="t('a2uiDemo.views.pinResource', { kind: resource.kind, name: resource.name }, true)"
-          :disabled="pinClusterDashboard"
+          :disabled="pinClusterDashboard || asTemplate"
           data-testid="a2ui-save-view-pin-resource"
         />
+        <Checkbox
+          v-if="template"
+          v-model:value="asTemplate"
+          :label="t('a2uiDemo.views.asTemplate', { kind: template.kind }, true)"
+          :disabled="pinClusterDashboard || pinResource || !!templateProblem"
+          data-testid="a2ui-save-view-template"
+        />
+        <p
+          v-if="template && templateProblem"
+          class="template-problem"
+        >
+          {{ templateProblem }}
+        </p>
       </fieldset>
       <Banner
         v-if="error"
@@ -164,6 +194,11 @@ async function save() {
 }
 
 .saved {
+  color: var(--muted);
+}
+
+.template-problem {
+  margin: 0;
   color: var(--muted);
 }
 

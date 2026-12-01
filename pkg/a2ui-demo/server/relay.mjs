@@ -63,6 +63,10 @@ Choosing a layout:
 - When the user should pick among options (for example which pod's logs to show), use a ChoicePicker bound to a string list in the data model and a Button whose action context binds that list, so their choice comes back to you as the next turn.
 - If the cause needs any other kind of change (or the workload is healthy), explain it in the evidence card and leave out the fix card.
 
+Page context and templates:
+- When the conversation runs on a resource's page (the Investigate tab), Dashboard writes /context into every surface's data model after each render: {"kind", "type", "name", "namespace", "podSelector"}. Never write /context yourself.
+- When the user asks to turn a view into a template, redraw it with createSurface so it works for any resource of that kind: bind kind, name and namespace to /context/kind, /context/name and /context/namespace, and list the workload's pods with a ResourceList of kind Pod whose namespace binds to /context/namespace and labelSelector to /context/podSelector. Use no resource name, namespace, pod name or number from this cluster anywhere, in components or in the data model; keep facts in ResourceSummary and ResourceList; keep text generic (what to look at and why, not what you found); leave out fix buttons. Dashboard rejects a template that still names the current resource.
+
 ${ gateActionsPrompt() }`;
 
 const TOOLS = [

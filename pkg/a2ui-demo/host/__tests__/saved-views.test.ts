@@ -253,6 +253,29 @@ describe('createSavedViews', () => {
       expect(client.get.mock.calls[0][1]).toStrictEqual(`a2ui-demo?filter=${ encodeURIComponent(`metadata.labels[${ VIEW_LABEL }]=true`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.resourceType }]=apps.deployment`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.resourceName }]=checkout`) }`);
     });
 
+    it('stores a template in the shared namespace, labeled with its type', async() => {
+      client.get.mockResolvedValue({ metadata: { name: CLUSTER_VIEWS_NAMESPACE } });
+      client.post.mockResolvedValue({ metadata: { name: 'a2ui-view-t' } });
+
+      await createSavedViews(client).save({ ...base, pins: { template: { type: 'apps.deployment' } } });
+      const map = client.post.mock.calls[0][1];
+
+      expect({ ns: map.metadata.namespace, type: map.metadata.labels[PIN_LABELS.templateType] }).toStrictEqual({ ns: CLUSTER_VIEWS_NAMESPACE, type: 'apps.deployment' });
+    });
+
+    it('rejects a template combined with another placement', async() => {
+      await expect(createSavedViews(client).save({ ...base, pins: { template: { type: 'apps.deployment' }, clusterDashboard: true } })).rejects.toThrow('template stands alone');
+      expect(client.post.mock.calls).toStrictEqual([]);
+    });
+
+    it('lists templates for a type from the shared namespace', async() => {
+      client.get.mockResolvedValue({ data: [] });
+
+      await createSavedViews(client).listTemplatesFor('apps.deployment');
+
+      expect(client.get.mock.calls[0][1]).toStrictEqual(`${ CLUSTER_VIEWS_NAMESPACE }?filter=${ encodeURIComponent(`metadata.labels[${ VIEW_LABEL }]=true`) }&filter=${ encodeURIComponent(`metadata.labels[${ PIN_LABELS.templateType }]=apps.deployment`) }`);
+    });
+
     it('returns no pins when the shared namespace does not exist yet', async() => {
       client.get.mockRejectedValue(notFound);
 

@@ -3,6 +3,7 @@ import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import { useA2uiSession } from '../a2ui-vue';
 import { createClusterClient, type DashboardA2uiHost } from '../host';
+import { applyViewContext, type ViewContext } from '../host/view-context';
 import { createClusterTools } from './cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from './use-live-diagnosis';
 import { applyRenderBatch } from './render-batch';
@@ -14,6 +15,8 @@ export interface RelayConversationOptions {
   /** The namespace the read-only tools are fixed to. */
   namespace: () => string;
   onEvent?: (event: LiveEvent) => void;
+  /** What the page is about, written into each surface at /context so templates can bind to it. */
+  context?: () => ViewContext | undefined;
 }
 
 /**
@@ -35,6 +38,8 @@ export function useRelayConversation(options: RelayConversationOptions) {
 
   function render(messages: unknown[]) {
     const errors = applyRenderBatch(session, messages);
+
+    applyViewContext(session, options.context?.());
 
     if (!errors.length) {
       const redraws = messages.some((m) => !!(m as { createSurface?: unknown })?.createSurface);

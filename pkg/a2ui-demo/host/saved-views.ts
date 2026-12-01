@@ -8,6 +8,7 @@ export const PIN_LABELS = {
   clusterDashboard: 'a2ui.rancher.io/pin-cluster-dashboard',
   resourceType:     'a2ui.rancher.io/pin-resource-type',
   resourceName:     'a2ui.rancher.io/pin-resource-name',
+  templateType:     'a2ui.rancher.io/template-type',
 } as const;
 
 /**
@@ -25,6 +26,8 @@ export interface ViewPins {
   clusterDashboard?: boolean;
   /** A resource in the view's namespace; the view opens on that resource's Investigate tab. */
   resource?: { type: string; name: string };
+  /** A template bound to /context, shown on the Investigate tab of every resource of this type. */
+  template?: { type: string };
 }
 
 /**
@@ -116,6 +119,7 @@ export function createSavedViews(client: ClusterClient) {
             pins:           {
               clusterDashboard: mapLabels[PIN_LABELS.clusterDashboard] === 'true' || undefined,
               resource:         mapLabels[PIN_LABELS.resourceType] && mapLabels[PIN_LABELS.resourceName] ? { type: mapLabels[PIN_LABELS.resourceType], name: mapLabels[PIN_LABELS.resourceName] } : undefined,
+              ...(mapLabels[PIN_LABELS.templateType] ? { template: { type: mapLabels[PIN_LABELS.templateType] } } : {}),
             },
           }] : [];
         } catch {
@@ -128,7 +132,8 @@ export function createSavedViews(client: ClusterClient) {
   return {
     async save(view: NewView): Promise<SavedView> {
       const pins = view.pins ?? {};
-      const namespace = pins.clusterDashboard ? CLUSTER_VIEWS_NAMESPACE : view.namespace;
+      const shared = !!(pins.clusterDashboard || pins.template);
+      const namespace = shared ? CLUSTER_VIEWS_NAMESPACE : view.namespace;
       const createdAt = new Date().toISOString();
       const body = JSON.stringify({
         title: view.title, prompt: view.prompt, createdAt, source: view.source, aboutNamespace: view.namespace, messages: view.messages
@@ -140,7 +145,10 @@ export function createSavedViews(client: ClusterClient) {
       if (pins.resource && (pins.clusterDashboard || !LABEL_VALUE.test(pins.resource.type) || !LABEL_VALUE.test(pins.resource.name))) {
         throw new Error('a view pinned to a resource must stay in that resource\'s namespace and name a valid resource');
       }
-      if (pins.clusterDashboard) {
+      if (pins.template && (pins.clusterDashboard || pins.resource || !LABEL_VALUE.test(pins.template.type))) {
+        throw new Error('a template stands alone and must name a valid resource type');
+      }
+      if (shared) {
         await ensureNamespace(CLUSTER_VIEWS_NAMESPACE);
       }
 
@@ -152,6 +160,9 @@ export function createSavedViews(client: ClusterClient) {
       if (pins.resource) {
         labels[PIN_LABELS.resourceType] = pins.resource.type;
         labels[PIN_LABELS.resourceName] = pins.resource.name;
+      }
+      if (pins.template) {
+        labels[PIN_LABELS.templateType] = pins.template.type;
       }
 
       const created = await client.post('configmap', {
@@ -172,6 +183,9 @@ export function createSavedViews(client: ClusterClient) {
 
     /** Views pinned to the cluster dashboard. */
     listPinnedToClusterDashboard: () => list(CLUSTER_VIEWS_NAMESPACE, { [PIN_LABELS.clusterDashboard]: 'true' }),
+
+    /** Templates for a resource type, shown on the Investigate tab of every resource of that type. */
+    listTemplatesFor: (type: string) => list(CLUSTER_VIEWS_NAMESPACE, { [PIN_LABELS.templateType]: type }),
 
     /** Views pinned to one resource, shown on its Investigate tab. */
     listPinnedTo: (namespace: string, resource: { type: string; name: string }) => list(namespace, { [PIN_LABELS.resourceType]: resource.type, [PIN_LABELS.resourceName]: resource.name }),

@@ -147,12 +147,12 @@
           "description": "The resource kind to list. \"Workload\" lists Deployments, StatefulSets and DaemonSets together."
         },
         "namespace": {
-          "type": "string",
-          "description": "Optional namespace to list. Omit to list across the whole cluster."
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional namespace to list. Omit to list across the whole cluster. Bind it to /context/namespace in a template."
         },
         "labelSelector": {
-          "type": "string",
-          "description": "Optional equality terms, comma-separated, for example \"app=checkout\"."
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional equality terms, comma-separated, for example \"app=checkout\". Bind it to /context/podSelector in a template to list the page workload's pods."
         },
         "onlyUnhealthy": {
           "type": "boolean",

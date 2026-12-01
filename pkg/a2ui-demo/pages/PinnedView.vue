@@ -9,10 +9,16 @@ import { applyRenderBatch } from '../live/render-batch';
 import type { DashboardA2uiHost } from '../host';
 import { SAVED_VIEW_ROUTE } from '../host/nav-views';
 import type { SavedView } from '../host/saved-views';
+import { applyViewContext, type ViewContext } from '../host/view-context';
 
 // A pinned view drawn where it's pinned, with no model call: live components show the cluster
 // now and write-gate buttons work. A button that would ask the agent points to the full view.
-const props = defineProps<{ view: SavedView; host: DashboardA2uiHost }>();
+const props = defineProps<{
+  view: SavedView;
+  host: DashboardA2uiHost;
+  /** The page's resource, for a template that binds to /context. */
+  context?: ViewContext;
+}>();
 
 const store = useStore();
 const { t } = useI18n(store);
@@ -28,6 +34,7 @@ const session = useA2uiSession({
 });
 
 applyRenderBatch(session, props.view.messages);
+applyViewContext(session, props.context);
 
 const openRoute = computed(() => ({
   name:   SAVED_VIEW_ROUTE,
