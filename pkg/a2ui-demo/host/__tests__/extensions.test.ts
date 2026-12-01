@@ -1,7 +1,10 @@
 import {
-  a2uiRegistry, actionFor, dataSourceFor, describeForModel, notifyWrite, registerA2uiAction, registerA2uiDataSource, registerA2uiObserver, resetA2uiRegistry, type A2uiActionExtension, type A2uiDataSource
+  a2uiRegistry, actionFor, dataSourceFor, describeForModel, notifyWrite, registerA2uiAction, registerA2uiDataSource, registerA2uiObserver, resetA2uiRegistry, type A2uiActionExtension, type A2uiCreate, type A2uiDataSource, type A2uiFieldChange
 } from '../extensions';
 import { planFieldChange, readPointer } from '../field-change';
+import { planExtensionCreate } from '../extension-create';
+
+const lookup = { get: jest.fn() };
 
 const base = {
   description: 'd', since: 'v0.1.0', stability: 'best-effort' as const, owner: 'test-ext'
@@ -16,7 +19,7 @@ const certificates: A2uiDataSource = {
   project: (r) => ({ name: r.metadata.name }),
 };
 
-const renewBefore: A2uiActionExtension = {
+const renewBefore: A2uiActionExtension & { handler: A2uiFieldChange } = {
   ...base,
   name:    'review_certificate_renew_before',
   context: { name: 'the Certificate', value: 'a duration such as 720h' },
@@ -117,8 +120,8 @@ describe('planFieldChange', () => {
     expect([readPointer(live, '/spec/renewBefore'), readPointer({ a: { 'b/c': 1 } }, '/a/b~1c'), readPointer(live, '/spec/missing/deep')]).toStrictEqual(['360h', 1, undefined]);
   });
 
-  it('replaces the field behind resourceVersion and current-value guards', () => {
-    const plan = planFieldChange(renewBefore, 'cert-manager.io.certificate', live, '720h');
+  it('replaces the field behind resourceVersion and current-value guards', async() => {
+    const plan = await planFieldChange(renewBefore, 'cert-manager.io.certificate', live, '720h', lookup);
 
     expect(plan.ok && {
       guards: plan.guards, operations: plan.operations, type: plan.type, summary: plan.summary, target: plan.target
@@ -139,17 +142,69 @@ describe('planFieldChange', () => {
     });
   });
 
-  it('adds the field when it is unset, guarded by resourceVersion only', () => {
-    const plan = planFieldChange(renewBefore, 'cert-manager.io.certificate', { ...live, spec: { duration: '2160h' } }, '720h');
+  it('adds the field when it is unset, guarded by resourceVersion only', async() => {
+    const plan = await planFieldChange(renewBefore, 'cert-manager.io.certificate', { ...live, spec: { duration: '2160h' } }, '720h', lookup);
 
     expect(plan.ok && { guards: plan.guards.length, op: plan.operations[0].op }).toStrictEqual({ guards: 1, op: 'add' });
   });
 
   it.each([
-    ['an invalid value', '30 days', 'unsupportedChange'],
-    ['a non-scalar value', { h: 720 }, 'unsupportedChange'],
-    ['the current value', '360h', 'unchanged'],
-  ])('rejects %p', (_, value, reason) => {
-    expect(planFieldChange(renewBefore, 'cert-manager.io.certificate', live, value)).toStrictEqual({ ok: false, reason });
+    ['an invalid value', '30 days', {
+      ok: false, reason: 'unsupportedChange', detail: 'not a duration'
+    }],
+    ['a non-scalar value', { h: 720 }, {
+      ok: false, reason: 'unsupportedChange', detail: 'not a string or number'
+    }],
+    ['the current value', '360h', { ok: false, reason: 'unchanged' }],
+  ])('rejects %p', async(_, value, rejection) => {
+    expect(await planFieldChange(renewBefore, 'cert-manager.io.certificate', live, value, lookup)).toStrictEqual(rejection);
+  });
+
+  it('passes the lookup to an asynchronous check and reports its reason', async() => {
+    const validate: A2uiFieldChange['validate'] = async(_, __, l) => ((await l.get('cert-manager.io.issuer', 'a2ui-shop/x').catch(() => undefined)) ? undefined : 'no Issuer x');
+    const checked = { ...renewBefore, handler: { ...renewBefore.handler, validate } };
+
+    lookup.get.mockRejectedValueOnce(new Error('404'));
+
+    expect(await planFieldChange(checked, 'cert-manager.io.certificate', live, '720h', lookup)).toStrictEqual({
+      ok: false, reason: 'unsupportedChange', detail: 'no Issuer x'
+    });
+  });
+});
+
+describe('planExtensionCreate', () => {
+  const createIssuer: A2uiActionExtension & { handler: A2uiCreate } = {
+    ...base,
+    name:    'review_create_issuer',
+    context: { name: 'the Issuer name' },
+    rules:   [],
+    handler: {
+      type:  'create',
+      build: (context) => [{
+        apiVersion: 'cert-manager.io/v1', kind: 'Issuer', metadata: { name: context.name, namespace: 'elsewhere' }, spec: { selfSigned: {} }
+      }],
+      validate: (context) => (context.name ? undefined : 'no name'),
+      summary:  (context, namespace) => `Create Issuer ${ context.name } in ${ namespace }`,
+    },
+  };
+
+  it('puts every resource in the page namespace with the created-by label', async() => {
+    const plan = await planExtensionCreate(createIssuer, 'a2ui-shop', { name: 'payments-ca' }, lookup);
+
+    expect(plan.ok && { summary: plan.summary, metadata: plan.resources[0].metadata }).toStrictEqual({
+      summary:  'Create Issuer payments-ca in a2ui-shop',
+      metadata: {
+        name: 'payments-ca', namespace: 'a2ui-shop', labels: { 'a2ui.rancher.io/created-by': 'a2ui-demo' }
+      },
+    });
+  });
+
+  it.each([
+    ['the extension check fails', {}, 'no name'],
+    ['the built name is invalid', { name: 'Not_Valid' }, 'the extension built a resource without apiVersion, kind or a valid name'],
+  ])('rejects the request when %s', async(_, context, detail) => {
+    expect(await planExtensionCreate(createIssuer, 'a2ui-shop', context, lookup)).toStrictEqual({
+      ok: false, kind: 'extension', reason: 'invalid', detail
+    });
   });
 });

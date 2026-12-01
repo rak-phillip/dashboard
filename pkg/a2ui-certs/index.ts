@@ -6,7 +6,19 @@ import {
 } from '../a2ui-demo/host/extension-api';
 import catalogDocument from './certificate-catalog.json';
 import CertificateSummary from './CertificateSummary.vue';
-import { CERTIFICATE_TYPE, durationHours, projectCertificate, readyCondition } from './certificate';
+import {
+  CERTIFICATE_TYPE, ISSUER_TYPE, RESOURCE_NAME, durationHours, projectCertificate, projectIssuer, readyCondition
+} from './certificate';
+
+const readiness = (resource: Record<string, any>) => {
+  const ready = readyCondition(resource);
+
+  return ready?.status === 'True' ? {
+    ready: 1, desired: 1, stateLabel: 'Ready', stateColor: 'bg-success'
+  } : {
+    ready: 0, desired: 1, stateLabel: ready?.reason || 'Not ready', stateColor: 'bg-error'
+  };
+};
 
 const OWNER = 'a2ui-certs';
 const descriptor = {
@@ -35,16 +47,89 @@ export default function(plugin: IPlugin) {
     kind:        'Certificate',
     type:        CERTIFICATE_TYPE,
     description: 'cert-manager Certificates: TLS certificates cert-manager issues and renews into a Secret. Show one with CertificateSummary (cert-manager catalog); its projection has the issuer, duration, renewBefore, notAfter, renewalTime and the Ready condition, never the Secret\'s contents.',
-    status:      (certificate) => {
-      const ready = readyCondition(certificate);
+    status:      readiness,
+    project:     projectCertificate,
+  });
 
-      return ready?.status === 'True' ? {
-        ready: 1, desired: 1, stateLabel: 'Ready', stateColor: 'bg-success'
-      } : {
-        ready: 0, desired: 1, stateLabel: ready?.reason || 'Not ready', stateColor: 'bg-error'
-      };
+  registerA2uiDataSource({
+    ...descriptor,
+    name:        'Issuer',
+    kind:        'Issuer',
+    type:        ISSUER_TYPE,
+    description: 'cert-manager Issuers in the namespace: what signs its Certificates. A Certificate whose issuerRef names a missing or unready Issuer is never issued. The projection has the issuer type (selfSigned, ca, acme, …) and the Ready condition, never its configuration or keys.',
+    status:      readiness,
+    project:     projectIssuer,
+  });
+
+  registerA2uiAction({
+    ...descriptor,
+    name:        'review_certificate_issuer',
+    description: 'Dashboard points one Certificate at another Issuer in its namespace (spec.issuerRef.name), after checking that Issuer exists, a Kubernetes dry run and the user\'s confirmation. cert-manager then issues the certificate on its own.',
+    context:     {
+      namespace: 'the Certificate\'s namespace',
+      name:      'the Certificate\'s name',
+      value:     '{"@path": <a ChoicePicker or TextField holding the Issuer\'s name>}',
     },
-    project: projectCertificate,
+    rules: [
+      'Offer it when a Certificate\'s Issuer is missing or not ready and the namespace has a ready Issuer (list_resources kind Issuer first). Offer the ready Issuers as a ChoicePicker bound to its own path, prefilled with the best match.',
+      'Say that changing the Issuer changes who signs the certificate (a self-signed Issuer gives a certificate browsers won\'t trust).',
+    ],
+    handler: {
+      type:     'field-change',
+      kind:     'Certificate',
+      path:     '/spec/issuerRef/name',
+      validate: async(value, certificate, lookup) => {
+        if (!RESOURCE_NAME.test(String(value))) {
+          return 'not a valid Issuer name';
+        }
+        if (certificate?.spec?.issuerRef?.kind === 'ClusterIssuer') {
+          return 'the Certificate uses a ClusterIssuer; only namespaced Issuers can be chosen here';
+        }
+
+        try {
+          await lookup.get(ISSUER_TYPE, `${ encodeURIComponent(certificate.metadata.namespace) }/${ encodeURIComponent(String(value)) }`);
+        } catch {
+          return `there is no Issuer "${ value }" in ${ certificate.metadata.namespace }`;
+        }
+
+        return undefined;
+      },
+      summary: (target, from, to) => `Certificate ${ target.namespace }/${ target.name }: issuer ${ from ?? 'none' } → ${ to }`,
+    },
+  });
+
+  registerA2uiAction({
+    ...descriptor,
+    name:        'review_create_issuer',
+    description: 'Dashboard creates a self-signed cert-manager Issuer in the namespace, after a Kubernetes dry run and the user\'s confirmation. Certificates already pointing at that name are then issued on their own.',
+    context:     { name: 'the Issuer name: the one a Certificate\'s issuerRef already expects' },
+    rules:       [
+      'Offer it when a Certificate\'s issuerRef names an Issuer that does not exist, with the name it expects, next to review_certificate_issuer when another Issuer exists.',
+      'Say that a self-signed Issuer suits testing and internal traffic; for a trusted certificate the user needs a CA or ACME Issuer, which Dashboard can\'t create here.',
+    ],
+    handler: {
+      type:     'create',
+      validate: async(context, namespace, lookup) => {
+        if (!RESOURCE_NAME.test(String(context.name ?? ''))) {
+          return 'not a valid Issuer name';
+        }
+
+        try {
+          await lookup.get(ISSUER_TYPE, `${ encodeURIComponent(namespace) }/${ encodeURIComponent(String(context.name)) }`);
+        } catch {
+          return undefined;
+        }
+
+        return `an Issuer "${ context.name }" already exists in ${ namespace }`;
+      },
+      build: (context) => [{
+        apiVersion: 'cert-manager.io/v1',
+        kind:       'Issuer',
+        metadata:   { name: String(context.name) },
+        spec:       { selfSigned: {} },
+      }],
+      summary: (context, namespace) => `Create a self-signed Issuer "${ context.name }" in ${ namespace }`,
+    },
   });
 
   registerA2uiAction({

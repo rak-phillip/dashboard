@@ -9,7 +9,7 @@ export {
   registerA2uiCatalog, registerA2uiDataSource, registerA2uiAction, registerA2uiObserver
 } from './extensions';
 export type {
-  A2uiDescriptor, A2uiCatalogExtension, A2uiDataSource, A2uiActionExtension, A2uiFieldChange, A2uiObserver, A2uiWriteEvent
+  A2uiDescriptor, A2uiCatalogExtension, A2uiDataSource, A2uiActionExtension, A2uiFieldChange, A2uiCreate, A2uiLookup, A2uiObserver, A2uiWriteEvent
 } from './extensions';
 export { defineVueCatalog } from '../a2ui-vue';
 export { Catalog } from '@a2ui/web_core/catalog';

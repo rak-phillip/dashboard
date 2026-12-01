@@ -1,4 +1,5 @@
 import { RESOURCE_TYPES } from './cluster-tools';
+import { dataSourceFor } from '../host/extensions';
 
 type Json = Record<string, any>;
 
@@ -45,7 +46,8 @@ async function createAll(post: ClusterPost, plan: ValidCreatePlan, dryRun: boole
   const created: string[] = [];
 
   for (const manifest of plan.resources) {
-    const type = CREATE_TYPES[manifest.kind];
+    // Extensions create only kinds they registered a data source for.
+    const type = CREATE_TYPES[manifest.kind] ?? dataSourceFor(manifest.kind)?.type;
 
     if (!type) {
       return {

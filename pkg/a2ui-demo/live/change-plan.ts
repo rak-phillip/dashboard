@@ -46,7 +46,7 @@ export type ChangePlan =
       /** Kubernetes' dry-run result, once validated. */
       after?: Json;
     }
-  | { ok: false; reason: ChangeRejection };
+  | { ok: false; reason: ChangeRejection; /** An extension check's reason, shown with the rejection. */ detail?: string };
 
 const MAX_REPLICAS = 50;
 // A Kubernetes named port (IANA_SVC_NAME): lowercase, digits and hyphens, with a letter.

@@ -57,6 +57,8 @@ a2uiDemo:
       notScalable: A DaemonSet runs one pod per node, so its replica count cannot be changed.
       unsupportedChange: That change does not apply to this kind of resource. Services can only have their target port changed here; workloads can have their image, readiness probe port or replicas changed.
       unknownPort: The Service has no port with the name or number the agent gave.
+  extension:
+    rejected: 'The extension that provides this action rejected it: {detail}.'
   create:
     title: Review new resources
     notice: The agent only filled in a form. Dashboard built these resources from a fixed template in this namespace; nothing is created until you confirm.

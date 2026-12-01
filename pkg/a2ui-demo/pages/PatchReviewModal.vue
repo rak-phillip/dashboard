@@ -109,7 +109,7 @@ const canApply = computed(() => !!props.plan?.ok && !props.applying && (!props.l
       v-else-if="plan"
       class="review-banner"
       color="error"
-      :label="t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
+      :label="'detail' in plan && plan.detail ? t('a2uiDemo.extension.rejected', { detail: plan.detail }, true) : t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
     />
 
     <template #actions="{ close }">

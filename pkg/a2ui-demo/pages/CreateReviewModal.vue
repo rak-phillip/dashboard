@@ -10,10 +10,11 @@ import { useI18n } from '@shell/composables/useI18n';
 import { reviewCopy } from '../live/cluster-tools';
 import type { CreatePlan } from '../live/create-plan';
 import { isAppPlan, redactSecret, type AppPlan } from '../live/app-plan';
+import { isExtensionCreatePlan, type ExtensionCreatePlan } from '../host/extension-create';
 
 const props = defineProps<{
   show: boolean;
-  plan?: CreatePlan | AppPlan;
+  plan?: CreatePlan | AppPlan | ExtensionCreatePlan;
   validation?: 'pending' | 'valid' | 'invalid';
   validationError?: string;
   applying?: boolean;
@@ -36,6 +37,9 @@ const rejection = computed(() => {
   if (!props.plan || props.plan.ok) {
     return '';
   }
+  if (isExtensionCreatePlan(props.plan)) {
+    return t('a2uiDemo.extension.rejected', { detail: props.plan.detail }, true);
+  }
 
   return t(`a2uiDemo.${ isApp.value ? 'app' : 'create' }.rejected.${ props.plan.reason }`, { detail: 'detail' in props.plan ? props.plan.detail ?? '' : '' }, true);
 });
@@ -43,6 +47,9 @@ const rejection = computed(() => {
 const summary = computed(() => {
   if (!props.plan?.ok) {
     return '';
+  }
+  if (isExtensionCreatePlan(props.plan)) {
+    return props.plan.summary;
   }
   if (isAppPlan(props.plan)) {
     const { spec, resources } = props.plan;

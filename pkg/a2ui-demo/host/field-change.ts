@@ -1,6 +1,6 @@
 import type { ChangePlan } from '../live/change-plan';
 import { reviewCopy } from '../live/cluster-tools';
-import type { A2uiActionExtension } from './extensions';
+import type { A2uiActionExtension, A2uiFieldChange, A2uiLookup } from './extensions';
 
 type Json = Record<string, any>;
 
@@ -16,7 +16,7 @@ export function readPointer(object: Json, pointer: string): unknown {
  * guards that make the PATCH fail if the resource or the field changed since review, and the
  * before copy for the diff. The host then dry-runs, reviews and applies it like a built-in change.
  */
-export function planFieldChange(action: A2uiActionExtension, type: string, live: Json, value: unknown): ChangePlan {
+export async function planFieldChange(action: A2uiActionExtension & { handler: A2uiFieldChange }, type: string, live: Json, value: unknown, lookup: A2uiLookup): Promise<ChangePlan> {
   const { handler } = action;
 
   if (!live?.metadata?.name) {
@@ -29,8 +29,18 @@ export function planFieldChange(action: A2uiActionExtension, type: string, live:
   const from = readPointer(live, handler.path);
 
   // Field changes set scalar values (durations, ports, counts), like the built-in changes.
-  if ((typeof value !== 'string' && typeof value !== 'number') || handler.validate(value, live)) {
-    return { ok: false, reason: 'unsupportedChange' };
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return {
+      ok: false, reason: 'unsupportedChange', detail: 'not a string or number'
+    };
+  }
+
+  const problem = await handler.validate(value, live, lookup);
+
+  if (problem) {
+    return {
+      ok: false, reason: 'unsupportedChange', detail: problem
+    };
   }
   if (from === value) {
     return { ok: false, reason: 'unchanged' };

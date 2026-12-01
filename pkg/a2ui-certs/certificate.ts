@@ -1,6 +1,10 @@
 type Json = Record<string, any>;
 
 export const CERTIFICATE_TYPE = 'cert-manager.io.certificate';
+export const ISSUER_TYPE = 'cert-manager.io.issuer';
+
+/** A Kubernetes object name (RFC 1123 subdomain). */
+export const RESOURCE_NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
 
 /** cert-manager's Ready condition, or undefined while the Certificate has none. */
 export function readyCondition(certificate: Json): Json | undefined {
@@ -46,5 +50,20 @@ export function projectCertificate(certificate: Json): Json {
     } : undefined,
     notAfter:    certificate?.status?.notAfter,
     renewalTime: certificate?.status?.renewalTime,
+  };
+}
+
+/** What the model may see of an Issuer: which kind of issuer it is and whether it's ready, not its config. */
+export function projectIssuer(issuer: Json): Json {
+  const ready = readyCondition(issuer);
+  const spec = issuer?.spec ?? {};
+
+  return {
+    name:      issuer?.metadata?.name,
+    namespace: issuer?.metadata?.namespace,
+    type:      ['selfSigned', 'ca', 'acme', 'vault', 'venafi'].find((key) => key in spec) ?? 'other',
+    ready:     ready ? {
+      status: ready.status, reason: ready.reason, message: String(ready.message ?? '').slice(0, 300)
+    } : undefined,
   };
 }

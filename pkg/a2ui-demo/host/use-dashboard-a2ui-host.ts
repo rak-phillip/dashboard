@@ -17,9 +17,10 @@ import { createStoreResourceResolver } from './store-resource-status';
 import { createResourceListResolver } from './resource-list';
 import { createSavedViews } from './saved-views';
 import {
-  a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension
+  a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension, type A2uiCreate, type A2uiFieldChange, type A2uiLookup
 } from './extensions';
 import { planFieldChange } from './field-change';
+import { isExtensionCreatePlan, planExtensionCreate, type ExtensionCreatePlan } from './extension-create';
 
 export type Validation = 'pending' | 'valid' | 'invalid';
 
@@ -88,7 +89,9 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const applying = ref(false);
   const applyError = ref<string>();
 
-  const creation = shallowRef<CreatePlan | AppPlan>();
+  const creation = shallowRef<CreatePlan | AppPlan | ExtensionCreatePlan>();
+  // What an extension's checks may read: the user's own session, as for every other read.
+  const lookup: A2uiLookup = { get: client.get };
   const createOpen = ref(false);
   const createValidation = ref<Validation>();
   const createValidationError = ref<string>();
@@ -126,7 +129,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   }
 
   /** Plans a built-in change (review_change) or an extension's field change, then dry-runs it for review. */
-  async function openReview(action: ActionPayload, extension?: A2uiActionExtension) {
+  async function openReview(action: ActionPayload, extension?: A2uiActionExtension & { handler: A2uiFieldChange }) {
     const context = (action.context ?? {}) as Record<string, unknown>;
     const namespace = namespaceFor(action);
     const kind = extension ? extension.handler.kind : String(context.kind ?? 'Deployment');
@@ -148,7 +151,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       if (!namespace || (extension && !source)) {
         review.value = { ok: false, reason: 'wrongTarget' };
       } else if (extension && source) {
-        review.value = planFieldChange(extension, source.type, await client.get(source.type, `${ encodeURIComponent(namespace) }/${ encodeURIComponent(name) }`), context.value);
+        review.value = await planFieldChange(extension, source.type, await client.get(source.type, `${ encodeURIComponent(namespace) }/${ encodeURIComponent(name) }`), context.value, lookup);
       } else {
         review.value = planWorkloadChange(context, await toolsFor(namespace).getResourceRaw(kind, name));
       }
@@ -260,8 +263,15 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     }));
   }
 
-  async function reviewResources(context: Record<string, unknown>, plan: CreatePlan | AppPlan) {
-    const rejected = (reason: string, detail?: string) => t(`a2uiDemo.${ isAppPlan(plan) ? 'app' : 'create' }.rejected.${ reason }`, { detail: detail ?? '' }, true);
+  /** An extension's create action: its resources, built for this namespace, then the same review. */
+  async function openExtensionCreate(action: ActionPayload, extension: A2uiActionExtension & { handler: A2uiCreate }) {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+
+    return reviewResources(context, await planExtensionCreate(extension, namespaceFor(action), context, lookup));
+  }
+
+  async function reviewResources(context: Record<string, unknown>, plan: CreatePlan | AppPlan | ExtensionCreatePlan) {
+    const rejected = (reason: string, detail?: string) => (isExtensionCreatePlan(plan) ? t('a2uiDemo.extension.rejected', { detail: detail ?? '' }, true) : t(`a2uiDemo.${ isAppPlan(plan) ? 'app' : 'create' }.rejected.${ reason }`, { detail: detail ?? '' }, true));
 
     createError.value = undefined;
     createValidation.value = undefined;
@@ -277,7 +287,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     if (!plan.ok) {
       return;
     }
-    if (isTargetApplied('Deployment', plan.spec.namespace, plan.spec.name)) {
+    if (!isExtensionCreatePlan(plan) && isTargetApplied('Deployment', plan.spec.namespace, plan.spec.name)) {
       createValidation.value = 'invalid';
       createValidationError.value = t('a2uiDemo.log.duplicate', {}, true);
 
@@ -331,7 +341,9 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       kind: 'Deployment', namespace: plan.spec.namespace, name: plan.spec.name
     };
 
-    appliedTargets.value = [...appliedTargets.value, targetKey(target.kind, target.namespace, target.name)];
+    if (!isExtensionCreatePlan(plan)) {
+      appliedTargets.value = [...appliedTargets.value, targetKey(target.kind, target.namespace, target.name)];
+    }
     createOpen.value = false;
     log({
       kind:    'review',
@@ -346,8 +358,12 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     };
     secretValues.clear();
     notifyWrite({
-      type: 'create', action: isAppPlan(plan) ? 'review_app' : 'review_create', resources: lastWrite.value.resources
+      type: 'create', action: isExtensionCreatePlan(plan) ? plan.action : isAppPlan(plan) ? 'review_app' : 'review_create', resources: lastWrite.value.resources
     });
+    // Only a workload rolls out; an extension's resources (an Issuer, say) take effect as created.
+    if (isExtensionCreatePlan(plan)) {
+      return;
+    }
     await trackRollout(target, result.results[plan.resources.findIndex((r) => r.kind === 'Deployment')]?.metadata?.generation ?? 1);
   }
 
@@ -384,8 +400,13 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     default: {
       const extension = actionFor(action.name);
 
-      if (extension) {
-        openReview(action, extension);
+      if (extension?.handler.type === 'create') {
+        openExtensionCreate(action, { ...extension, handler: extension.handler });
+
+        return true;
+      }
+      if (extension?.handler.type === 'field-change') {
+        openReview(action, { ...extension, handler: extension.handler });
 
         return true;
       }

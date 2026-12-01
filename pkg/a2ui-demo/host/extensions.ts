@@ -38,6 +38,12 @@ export interface A2uiDataSource extends A2uiDescriptor {
   project: (resource: Json) => Json;
 }
 
+/** Read access an action's checks get: the user's own session, in the page's cluster. */
+export interface A2uiLookup {
+  /** GET one resource or list by Steve type and path ("namespace/name" or "namespace"); rejects on 404. */
+  get: (type: string, path: string) => Promise<Json>;
+}
+
 /**
  * A browser-side write action that changes one field of one resource. The host builds the
  * guarded JSON patch, has Kubernetes dry-run it, shows the review, and applies it on confirm.
@@ -48,10 +54,25 @@ export interface A2uiFieldChange {
   kind: string;
   /** JSON Pointer of the field, for example "/spec/renewBefore". */
   path: string;
-  /** Returns a reason when the value is unacceptable, given the live resource. */
-  validate: (value: unknown, resource: Json) => string | undefined;
+  /** Returns a reason when the value is unacceptable, given the live resource; may look things up. */
+  validate: (value: unknown, resource: Json, lookup: A2uiLookup) => string | undefined | Promise<string | undefined>;
   /** One line for the review, for example "Certificate shop/shop-tls: renew before 360h → 720h". */
   summary: (target: { namespace: string; name: string }, from: unknown, to: unknown) => string;
+}
+
+/**
+ * A browser-side write action that creates resources the extension builds from the action's
+ * context. The host puts them in the page's namespace, has Kubernetes dry-run them, shows the
+ * create review, and creates them on confirm.
+ */
+export interface A2uiCreate {
+  type: 'create';
+  /** Builds the manifests, without namespaces (the host sets them). */
+  build: (context: Record<string, unknown>) => Json[];
+  /** Returns a reason when the request is unacceptable; may look things up in the namespace. */
+  validate?: (context: Record<string, unknown>, namespace: string, lookup: A2uiLookup) => string | undefined | Promise<string | undefined>;
+  /** One line for the review, for example "Create a self-signed Issuer payments-ca in a2ui-shop". */
+  summary: (context: Record<string, unknown>, namespace: string) => string;
 }
 
 /** provide (one per action name): a write action handled in the browser, never by the agent. */
@@ -60,7 +81,7 @@ export interface A2uiActionExtension extends A2uiDescriptor {
   context: Record<string, string>;
   /** When and how the model should offer it. */
   rules: string[];
-  handler: A2uiFieldChange;
+  handler: A2uiFieldChange | A2uiCreate;
 }
 
 export interface A2uiWriteEvent {
