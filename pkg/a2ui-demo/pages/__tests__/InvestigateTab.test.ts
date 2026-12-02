@@ -1,3 +1,4 @@
+import { LabeledInput } from '@components/Form/LabeledInput';
 import { shallowMount } from '@vue/test-utils';
 import { RcButton } from '@components/RcButton';
 import InvestigateTab from '../InvestigateTab.vue';
@@ -39,6 +40,18 @@ describe('investigateTab', () => {
     mountTab();
 
     expect(relay.mock.calls).toStrictEqual([]);
+  });
+
+  it('offers a question field before anything is asked', () => {
+    const wrapper = mountTab();
+
+    expect(wrapper.find('[data-testid="a2ui-investigate-ask"]').exists()).toBe(true);
+  });
+
+  it('labels the field as a question about the resource before the first answer', () => {
+    const wrapper = mountTab();
+
+    expect(wrapper.findComponent(LabeledInput).attributes('label')).toBe('%a2uiDemo.investigate.ask%');
   });
 
   it.each([

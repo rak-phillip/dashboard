@@ -1,4 +1,14 @@
 a2uiDemo:
+  map:
+    column:
+      ingress: Ingress
+      service: Services
+      workload: Workload
+      pod: Pods
+      storage: Storage and config
+    missing: Missing
+    loading: Reading the app's resources…
+    unavailable: The resource map isn't available in this view.
   volume:
     label: 'PVC {claim}'
     value: '{used} of {capacity} ({percent}%)'
@@ -164,6 +174,8 @@ a2uiDemo:
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
   investigate:
+    ask: 'Or ask anything about this {kind}'
+    askPlaceholder: 'For example: what is {name} made of?'
     pinned: 'Pinned to {kind} {name}'
     templates: 'Templates for every {kind}'
     makeTemplate: 'Make a template for every {kind}'

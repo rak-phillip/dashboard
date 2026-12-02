@@ -65,7 +65,9 @@ function start() {
   error.value = undefined;
   pinClusterDashboard.value = false;
   pinResource.value = false;
-  asTemplate.value = false;
+  // A surface that binds to /context only makes sense as a template; saved any other way it renders
+  // with empty bindings (gap log A70).
+  asTemplate.value = !!props.template && !templateProblem.value;
   open.value = true;
 }
 

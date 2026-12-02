@@ -95,11 +95,13 @@ function askFollowUp() {
       class="pinned"
     >
       <h3>{{ t('a2uiDemo.investigate.pinned', { kind, name }, true) }}</h3>
+      <!-- A view pinned here is about this resource, so it gets the page context too. -->
       <PinnedView
         v-for="view in pinned"
         :key="view.id"
         :view="view"
         :host="host"
+        :context="context"
       />
     </div>
     <div
@@ -129,16 +131,17 @@ function askFollowUp() {
         {{ t('a2uiDemo.investigate.diagnose') }}
       </RcButton>
     </template>
+    <!-- Asking anything is always possible; Diagnose is only the most common first question. -->
     <form
-      v-else
       class="follow-up"
+      data-testid="a2ui-investigate-ask"
       @submit.prevent="askFollowUp"
     >
       <LabeledInput
         v-model:value="followUp"
         class="follow-up-input"
-        :label="t('a2uiDemo.live.followUp')"
-        :placeholder="t('a2uiDemo.live.followUpPlaceholder', {}, true)"
+        :label="started ? t('a2uiDemo.live.followUp') : t('a2uiDemo.investigate.ask', { kind }, true)"
+        :placeholder="started ? t('a2uiDemo.live.followUpPlaceholder', {}, true) : t('a2uiDemo.investigate.askPlaceholder', { name }, true)"
         :disabled="busy"
         :require-dirty="false"
       />

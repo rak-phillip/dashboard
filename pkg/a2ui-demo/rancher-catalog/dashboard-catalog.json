@@ -302,6 +302,42 @@
         "namespace",
         "claim"
       ]
+    },
+    "ResourceMap": {
+      "type": "object",
+      "description": "A live map of what a workload is made of: the Ingresses and Services that route to it, its Pods, and the PVCs, Secrets and ConfigMaps its pod template uses, in columns with connecting lines, each with its health and a link to its page. Dashboard builds and refreshes it from the cluster itself; you only name the workload. Use it when the user asks what an app is made of, or which part of an app is broken, and in templates (bind namespace and name to /context/namespace and /context/name).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Deployment",
+            "StatefulSet",
+            "DaemonSet"
+          ],
+          "description": "The workload's kind."
+        },
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Its namespace."
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Its name."
+        },
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional caption."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "kind",
+        "namespace",
+        "name"
+      ]
     }
   }
 }
