@@ -8,6 +8,8 @@ export interface ClusterClient {
   patch: ClusterPatch;
   post: ClusterPost;
   logs: ClusterLogs;
+  /** Pod metrics for a namespace, fresh from metrics.k8s.io; Steve's cache never refreshes them (gap log P24). */
+  podMetrics: (namespace: string) => Promise<Record<string, any>[]>;
   /** Deletes one resource; used only for saved views the user removes. */
   delete: (type: string, path: string) => Promise<unknown>;
 }
@@ -36,6 +38,13 @@ export function createClusterClient(store: Store<any>): ClusterClient {
     }),
 
     delete: (type, path) => store.dispatch('cluster/request', { url: `${ base(type) }/${ path }`, method: 'delete' }),
+
+    // Through the Kubernetes API proxy: the metrics API has no watch, so Steve keeps its first list.
+    podMetrics: async(ns) => {
+      const res = await store.dispatch('cluster/request', { url: `/k8s/clusters/${ store.getters['clusterId'] }/apis/metrics.k8s.io/v1beta1/namespaces/${ encodeURIComponent(ns) }/pods` });
+
+      return res?.items ?? res?.data?.items ?? [];
+    },
 
     // Container log tail as text through the Kubernetes API proxy.
     logs: async(ns, pod, { container, previous, tailLines }) => {

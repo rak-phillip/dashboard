@@ -230,6 +230,52 @@
       "required": [
         "cells"
       ]
+    },
+    "UsageSparkline": {
+      "type": "object",
+      "description": "A small live tile with the current total CPU or memory of a workload's pods (or one pod) and a sparkline of it. Dashboard samples metrics.k8s.io itself, with the user's permissions, every few seconds from when the view opens, and shows the containers' limit (or request) as a dashed line. You never pass numbers to it: metrics-server keeps no history, so the line starts when the user opens the view. Use one tile per metric, for example a CPU and a memory tile side by side in a Row.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Deployment",
+            "StatefulSet",
+            "DaemonSet",
+            "Pod"
+          ],
+          "description": "What to measure."
+        },
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Its namespace. Bind it to /context/namespace in a template."
+        },
+        "name": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Its name. Bind it to /context/name in a template."
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "memory"
+          ],
+          "description": "Which usage to show."
+        },
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional label; defaults to CPU or Memory."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "kind",
+        "namespace",
+        "name",
+        "metric"
+      ]
     }
   }
 }

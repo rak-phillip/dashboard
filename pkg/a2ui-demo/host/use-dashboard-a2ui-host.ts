@@ -3,7 +3,7 @@ import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import {
-  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, rancherVueCatalog
+  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, provideUsage, rancherVueCatalog
 } from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy, WORKLOAD_TYPES } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
@@ -15,6 +15,7 @@ import type { LogEntry } from '../pages/types';
 import { createClusterClient } from './cluster-client';
 import { createStoreResourceResolver } from './store-resource-status';
 import { createResourceListResolver } from './resource-list';
+import { createUsageResolver } from './usage-metrics';
 import { createSavedViews } from './saved-views';
 import {
   a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension, type A2uiCreate, type A2uiFieldChange, type A2uiLookup
@@ -69,6 +70,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
 
   provideLiveResourceStatus(createStoreResourceResolver(store));
   provideResourceList(createResourceListResolver(client.get));
+  provideUsage(createUsageResolver(client.get, client.podMetrics));
 
   // What SecretFields hold: read when a Secret is built, cleared after the create.
   const secretValues = createSecretValues();

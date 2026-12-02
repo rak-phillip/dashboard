@@ -1,4 +1,15 @@
 a2uiDemo:
+  usage:
+    cpu: CPU
+    memory: Memory
+    cores: cores
+    of:
+      limit: 'of {value} limit'
+      request: 'of {value} requested'
+    collecting: Collecting samples. metrics-server measures every 15 to 30 seconds, and keeps no history, so the line starts now.
+    footnote: 'Total across {pods} pods, sampled from metrics.k8s.io since this view opened.'
+    summary: '{label}: {count} samples since this view opened, from {from} to {to}'
+    unavailable: Usage isn't available in this view.
   child:
     opened: 'Opened the diff for {name} revision {revision} (read-only, no model call)'
     back: Back to the answer
