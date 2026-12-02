@@ -20,7 +20,10 @@ watch(() => props.entries.length, async() => {
 </script>
 
 <template>
-  <section class="event-log">
+  <section
+    v-if="entries.length"
+    class="event-log"
+  >
     <h2>{{ t('a2uiDemo.page.log') }}</h2>
     <ol
       ref="list"

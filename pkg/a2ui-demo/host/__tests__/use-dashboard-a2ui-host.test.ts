@@ -229,3 +229,179 @@ describe('useDashboardA2uiHost', () => {
     });
   });
 });
+
+describe('editing a planned change in the review', () => {
+  const checkout = {
+    apiVersion: 'apps/v1',
+    kind:       'Deployment',
+    metadata:   {
+      name: 'checkout', namespace: 'a2ui-demo', resourceVersion: '41'
+    },
+    spec: {
+      replicas: 3,
+      template: {
+        spec: {
+          containers: [{
+            name: 'checkout', image: 'nginx:1.27', readinessProbe: { httpGet: { path: '/', port: 8081 } }
+          }]
+        }
+      }
+    },
+  };
+  const probeChange = {
+    kind: 'Deployment', namespace: 'a2ui-demo', name: 'checkout', change: 'readinessProbePort', container: 'checkout', value: 8082
+  };
+  const patches = () => mockStore.dispatch.mock.calls.filter(([, req]) => req.method === 'patch').map(([, req]) => req.data);
+
+  beforeEach(() => {
+    mockStore.dispatch.mockReset();
+    mockStore.dispatch.mockImplementation((_type: string, req: { method?: string; data?: unknown }) => {
+      if (req.method === 'patch') {
+        return Promise.resolve(checkout);
+      }
+      if (req.method === 'post') {
+        return Promise.resolve({ ...(req.data as object), metadata: { ...(req.data as any).metadata, generation: 1 } });
+      }
+
+      return Promise.resolve(checkout);
+    });
+  });
+
+  it('offers the planned value for editing', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_change', probeChange));
+    await flush();
+
+    expect(host.change.editable.value).toStrictEqual({ value: 8082 });
+  });
+
+  it('offers the value of a rejection that a different value fixes', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_change', { ...probeChange, value: 99999 }));
+    await flush();
+
+    expect({ reason: host.change.plan.value?.ok ? undefined : host.change.plan.value?.reason, editable: host.change.editable.value }).toStrictEqual({ reason: 'invalidPort', editable: { value: 99999 } });
+  });
+
+  it('offers nothing to edit when the target is wrong', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_change', { ...probeChange, name: 'other' }));
+    await flush();
+
+    expect(host.change.editable.value).toBeUndefined();
+  });
+
+  it('plans and dry-runs the edited value with guards from a fresh read', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_change', probeChange));
+    await flush();
+    await host.change.revise({ value: '8080' });
+    await flush();
+
+    expect(patches().at(-1)).toStrictEqual([
+      {
+        op: 'test', path: '/metadata/resourceVersion', value: '41'
+      },
+      {
+        op: 'test', path: '/spec/template/spec/containers/0/readinessProbe/httpGet/port', value: 8081
+      },
+      {
+        op: 'replace', path: '/spec/template/spec/containers/0/readinessProbe/httpGet/port', value: 8080
+      },
+    ]);
+  });
+
+  it('keeps the review open and valid after an edit', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_change', probeChange));
+    await flush();
+    await host.change.revise({ value: 8080 });
+    await flush();
+
+    expect({
+      open: host.change.open.value, validation: host.change.validation.value, to: host.change.plan.value?.ok ? host.change.plan.value.to : undefined
+    }).toStrictEqual({
+      open: true, validation: 'valid', to: 8080
+    });
+  });
+
+  it('logs the edit as made without a model call', async() => {
+    const { host, log } = mountHost();
+
+    host.onAction(action('review_change', probeChange));
+    await flush();
+    await host.change.revise({ value: 8080 });
+
+    expect(log).toHaveBeenCalledWith({ kind: 'review', summary: 'a2uiDemo.edit.logged-{"changes":"8082 → 8080"}' });
+  });
+
+  it('offers the create form values except the namespace', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', { ...nginx, namespace: 'kube-system' }));
+    await flush();
+
+    expect(host.create.editable.value).toStrictEqual({
+      name: 'web', image: 'nginxinc/nginx-unprivileged:1.27-alpine', replicas: 2, port: 8080, expose: 'yes'
+    });
+  });
+
+  it('builds and dry-runs the create again with the edited values', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', { ...nginx, image: 'nginx:NOT VALID' }));
+    await flush();
+    const rejected = host.create.plan.value?.ok;
+
+    await host.create.revise({ image: 'nginxinc/nginx-unprivileged:1.27-alpine' });
+    await flush();
+
+    expect({
+      rejected, validation: host.create.validation.value, image: host.create.plan.value?.ok ? host.create.plan.value.spec.image : undefined
+    }).toStrictEqual({
+      rejected: false, validation: 'valid', image: 'nginxinc/nginx-unprivileged:1.27-alpine'
+    });
+  });
+
+  it('keeps a number field a number when the edit is still one', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', nginx));
+    await flush();
+    await host.create.revise({ replicas: '4' });
+    await flush();
+
+    expect(host.create.editable.value?.replicas).toBe(4);
+  });
+
+  it('ignores edits to fields the form did not offer', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_create', nginx));
+    await flush();
+    await host.create.revise({ namespace: 'kube-system' });
+    await flush();
+
+    expect(mockStore.dispatch.mock.calls.filter(([, req]) => req.method === 'post').map(([, req]) => req.data.metadata.namespace)).toStrictEqual(['a2ui-demo', 'a2ui-demo', 'a2ui-demo', 'a2ui-demo']);
+  });
+
+  it('edits an app spec inside context.app', async() => {
+    const { host, secrets } = mountHost();
+    const app = {
+      name: 'navidrome', image: 'deluan/navidrome:0.53.3', replicas: 1, ports: [{ name: 'http', port: 4533 }], web: 'http', env: [], secrets: [], storage: []
+    };
+
+    secrets.set('unused', 'x');
+    host.onAction(action('review_app', { app }));
+    await flush();
+    await host.create.revise({ image: 'deluan/navidrome:0.54.0' });
+    await flush();
+
+    expect(host.create.plan.value?.ok ? host.create.plan.value.spec.image : undefined).toBe('deluan/navidrome:0.54.0');
+  });
+});

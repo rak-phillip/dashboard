@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import jsyaml from 'js-yaml';
 import { RcModal } from '@components/RcModal';
@@ -9,6 +9,8 @@ import FileDiff from '@shell/components/FileDiff.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ReadinessPatchPlan } from '../replay/readiness-patch';
 import type { ChangePlan } from '../live/change-plan';
+import type { EditableValues } from '../host/use-dashboard-a2ui-host';
+import ReviewEditForm from './ReviewEditForm.vue';
 
 const props = defineProps<{
   show: boolean;
@@ -20,14 +22,29 @@ const props = defineProps<{
   validationError?: string;
   applying?: boolean;
   applyError?: string;
+  /** Values the user may edit; editing plans the change again. Omitted in replay mode. */
+  editable?: EditableValues;
 }>();
 
 const emit = defineEmits<{
   confirm: [];
   close: [];
+  revise: [values: EditableValues];
 }>();
 
 const { t } = useI18n(useStore());
+
+// Edit mode: the user changes the planned values and the host plans them again, with no model call.
+const editing = ref(false);
+
+watch(() => [props.plan, props.show], () => {
+  editing.value = false;
+});
+
+function revise(values: EditableValues) {
+  editing.value = false;
+  emit('revise', values);
+}
 
 const diff = computed(() => {
   if (!props.plan?.ok || !props.plan.after) {
@@ -58,7 +75,7 @@ const summary = computed(() => {
 const operations = computed(() => (props.plan?.ok ? [...('guards' in props.plan ? props.plan.guards : []), ...props.plan.operations] : []));
 
 // In live mode nothing can be applied until Kubernetes has validated the exact patch.
-const canApply = computed(() => !!props.plan?.ok && !props.applying && (!props.live || props.validation === 'valid'));
+const canApply = computed(() => !!props.plan?.ok && !props.applying && !editing.value && (!props.live || props.validation === 'valid'));
 </script>
 
 <template>
@@ -111,8 +128,24 @@ const canApply = computed(() => !!props.plan?.ok && !props.applying && (!props.l
       color="error"
       :label="'detail' in plan && plan.detail ? t('a2uiDemo.extension.rejected', { detail: plan.detail }, true) : t(`a2uiDemo.review.rejected.${ plan.reason }`, {}, true)"
     />
+    <ReviewEditForm
+      v-if="editing && editable"
+      :values="editable"
+      :labels="{ value: t('a2uiDemo.edit.newValue') }"
+      @revise="revise"
+      @cancel="editing = false"
+    />
 
     <template #actions="{ close }">
+      <RcButton
+        v-if="editable && !editing"
+        variant="secondary"
+        :disabled="applying"
+        data-testid="a2ui-demo-patch-edit"
+        @click="editing = true"
+      >
+        {{ t('a2uiDemo.edit.button') }}
+      </RcButton>
       <RcButton
         variant="secondary"
         :disabled="applying"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import jsyaml from 'js-yaml';
 import { RcModal } from '@components/RcModal';
@@ -11,6 +11,8 @@ import { reviewCopy } from '../live/cluster-tools';
 import type { CreatePlan } from '../live/create-plan';
 import { isAppPlan, redactSecret, type AppPlan } from '../live/app-plan';
 import { isExtensionCreatePlan, type ExtensionCreatePlan } from '../host/extension-create';
+import type { EditableValues } from '../host/use-dashboard-a2ui-host';
+import ReviewEditForm from './ReviewEditForm.vue';
 
 const props = defineProps<{
   show: boolean;
@@ -19,14 +21,29 @@ const props = defineProps<{
   validationError?: string;
   applying?: boolean;
   applyError?: string;
+  /** The form's values the user may edit; editing builds and dry-runs the resources again. */
+  editable?: EditableValues;
 }>();
 
 const emit = defineEmits<{
   confirm: [];
   close: [];
+  revise: [values: EditableValues];
 }>();
 
 const { t } = useI18n(useStore());
+
+// Edit mode: the user changes the planned values and the host plans them again, with no model call.
+const editing = ref(false);
+
+watch(() => [props.plan, props.show], () => {
+  editing.value = false;
+});
+
+function revise(values: EditableValues) {
+  editing.value = false;
+  emit('revise', values);
+}
 
 const isApp = computed(() => isAppPlan(props.plan));
 
@@ -94,7 +111,7 @@ const previews = computed(() => {
   });
 });
 
-const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid' && !props.applying);
+const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid' && !props.applying && !editing.value);
 </script>
 
 <template>
@@ -163,8 +180,23 @@ const canCreate = computed(() => !!props.plan?.ok && props.validation === 'valid
       color="error"
       :label="rejection"
     />
+    <ReviewEditForm
+      v-if="editing && editable"
+      :values="editable"
+      @revise="revise"
+      @cancel="editing = false"
+    />
 
     <template #actions="{ close }">
+      <RcButton
+        v-if="editable && !editing"
+        variant="secondary"
+        :disabled="applying"
+        data-testid="a2ui-demo-create-edit"
+        @click="editing = true"
+      >
+        {{ t('a2uiDemo.edit.button') }}
+      </RcButton>
       <RcButton
         variant="secondary"
         :disabled="applying"

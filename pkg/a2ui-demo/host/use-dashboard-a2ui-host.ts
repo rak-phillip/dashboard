@@ -24,6 +24,12 @@ import { isExtensionCreatePlan, planExtensionCreate, type ExtensionCreatePlan } 
 
 export type Validation = 'pending' | 'valid' | 'invalid';
 
+/** Values the user may edit in a review, by field name. */
+export type EditableValues = Record<string, string | number>;
+
+// Rejections that a different value fixes; the others (wrong target, unknown change) need the agent.
+const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged'];
+
 export interface DashboardA2uiHostOptions {
   /**
    * The namespace writes go to: the demo page's namespace field, or the chat's namespace context
@@ -83,6 +89,8 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const lastWrite = ref<{ type: 'change' | 'create'; resources: { kind: string; namespace: string; name: string }[]; url?: string }>();
 
   const review = shallowRef<ChangePlan>();
+  // What the open change review was planned from, so an edit can plan it again.
+  const changeRequest = shallowRef<{ action: ActionPayload; extension?: A2uiActionExtension & { handler: A2uiFieldChange } }>();
   const reviewOpen = ref(false);
   const validation = ref<Validation>();
   const validationError = ref<string>();
@@ -90,6 +98,8 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const applyError = ref<string>();
 
   const creation = shallowRef<CreatePlan | AppPlan | ExtensionCreatePlan>();
+  // What the open create review was built from: the action, the planner, and where its form values are.
+  const createRequest = shallowRef<{ action: ActionPayload; replan:(action: ActionPayload) => Promise<void>; formKey?: 'app' }>();
   // What an extension's checks may read: the user's own session, as for every other read.
   const lookup: A2uiLookup = { get: client.get };
   const createOpen = ref(false);
@@ -134,6 +144,8 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     const namespace = namespaceFor(action);
     const kind = extension ? extension.handler.kind : String(context.kind ?? 'Deployment');
     const name = String(context.name ?? '');
+
+    changeRequest.value = { action, extension };
 
     if (isTargetApplied(kind, namespace, name)) {
       log({ kind: 'review', summary: t('a2uiDemo.log.duplicate', {}, true) });
@@ -251,12 +263,18 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   function openCreate(action: ActionPayload) {
     const context = (action.context ?? {}) as Record<string, unknown>;
 
+    createRequest.value = { action, replan: openCreate };
+
     return reviewResources(context, planCreate(context, namespaceFor(action)));
   }
 
   /** Compiles the app spec (and the browser-held secret values) into resources, then dry-runs them. */
   function openApp(action: ActionPayload) {
     const context = (action.context ?? {}) as Record<string, unknown>;
+
+    createRequest.value = {
+      action, replan: openApp, formKey: 'app'
+    };
 
     return reviewResources(context, compileApp(context.app, {
       namespace: namespaceFor(action), secretValues: secretValues.snapshot(), ingressDomain: options.ingressDomain
@@ -266,6 +284,8 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   /** An extension's create action: its resources, built for this namespace, then the same review. */
   async function openExtensionCreate(action: ActionPayload, extension: A2uiActionExtension & { handler: A2uiCreate }) {
     const context = (action.context ?? {}) as Record<string, unknown>;
+
+    createRequest.value = { action, replan: (next) => openExtensionCreate(next, extension) };
 
     return reviewResources(context, await planExtensionCreate(extension, namespaceFor(action), context, lookup));
   }
@@ -381,6 +401,91 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     }
   }
 
+  // A field keeps a number type when the original was a number and the edit is still one.
+  const editedValue = (original: unknown, edited: string | number) => (typeof original === 'number' && /^\d+$/.test(String(edited).trim()) ? Number(edited) : edited);
+  const logEdit = (changes: string[]) => log({ kind: 'review', summary: t('a2uiDemo.edit.logged', { changes: changes.join(', ') }, true) });
+
+  /** The value the change review lets the user edit, when a different value could fix or change the plan. */
+  const changeEditable = computed<EditableValues | undefined>(() => {
+    const plan = review.value;
+    const context = (changeRequest.value?.action.context ?? {}) as Record<string, unknown>;
+
+    if (!plan || !changeRequest.value || (!plan.ok && !VALUE_REJECTIONS.includes(plan.reason) && !plan.detail)) {
+      return undefined;
+    }
+
+    const value = plan.ok ? plan.to : context.value ?? context.readinessProbePort;
+
+    return { value: typeof value === 'string' || typeof value === 'number' ? value : '' };
+  });
+
+  /** Plans the change again with the user's value: same checks, fresh live object, new dry run, no model call. */
+  async function reviseChange(values: EditableValues) {
+    const request = changeRequest.value;
+
+    if (!request || applying.value || values.value === undefined) {
+      return;
+    }
+
+    const context = { ...(request.action.context ?? {}) } as Record<string, unknown>;
+    // The replay fixture's review_patch carries the port as readinessProbePort.
+    const key = context.change === undefined && context.readinessProbePort !== undefined ? 'readinessProbePort' : 'value';
+    const value = editedValue(context[key], values.value);
+
+    logEdit([`${ String(context[key] ?? '—') } → ${ value }`]);
+    context[key] = value;
+    await openReview({ ...request.action, context }, request.extension);
+  }
+
+  const formOf = (request: NonNullable<typeof createRequest.value>) => {
+    const context = (request.action.context ?? {}) as Record<string, unknown>;
+    const form = request.formKey ? context[request.formKey] : context;
+
+    return (form && typeof form === 'object' ? form : {}) as Record<string, unknown>;
+  };
+
+  /** The create form's top-level text and number values; the namespace stays the page's. */
+  const createEditable = computed<EditableValues | undefined>(() => {
+    if (!createRequest.value) {
+      return undefined;
+    }
+
+    const fields = Object.entries(formOf(createRequest.value)).filter(([key, value]) => key !== 'namespace' && (typeof value === 'string' || typeof value === 'number'));
+
+    return fields.length ? Object.fromEntries(fields) as EditableValues : undefined;
+  });
+
+  /** Builds the resources again from the edited values, through the same planner and dry run. */
+  async function reviseCreate(values: EditableValues) {
+    const request = createRequest.value;
+
+    if (!request || creating.value) {
+      return;
+    }
+
+    const original = formOf(request);
+    const editable = createEditable.value ?? {};
+    const form = { ...original };
+    const changes: string[] = [];
+
+    for (const [key, edited] of Object.entries(values)) {
+      if (!(key in editable)) {
+        continue;
+      }
+      const value = editedValue(original[key], edited);
+
+      if (value !== original[key]) {
+        changes.push(`${ key }: ${ String(original[key] ?? '—') } → ${ value }`);
+        form[key] = value;
+      }
+    }
+
+    const context = request.formKey ? { ...(request.action.context ?? {}), [request.formKey]: form } : form;
+
+    logEdit(changes.length ? changes : [t('a2uiDemo.edit.noChanges', {}, true)]);
+    await request.replan({ ...request.action, context });
+  }
+
   /** Handles a write-gate action in the browser and returns true; returns false for the agent's actions. */
   function onAction(action: ActionPayload): boolean {
     switch (action.name) {
@@ -477,10 +582,10 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     appUrl:     computed(() => lastWrite.value?.url),
     hasWritten: computed(() => appliedTargets.value.length > 0),
     change:     {
-      plan: review, open: reviewOpen, validation, validationError, applying, applyError, confirm: confirmPatch, close: closeReview
+      plan: review, open: reviewOpen, validation, validationError, applying, applyError, confirm: confirmPatch, close: closeReview, editable: changeEditable, revise: reviseChange
     },
     create: {
-      plan: creation, open: createOpen, validation: createValidation, validationError: createValidationError, applying: creating, applyError: createError, confirm: confirmCreate, close: closeCreate
+      plan: creation, open: createOpen, validation: createValidation, validationError: createValidationError, applying: creating, applyError: createError, confirm: confirmCreate, close: closeCreate, editable: createEditable, revise: reviseCreate
     },
   };
 }

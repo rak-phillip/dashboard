@@ -1,4 +1,18 @@
 a2uiDemo:
+  edit:
+    button: Edit
+    hint: Change the values and check again. Dashboard plans the change again, rechecks it, and has Kubernetes dry-run it. Nothing goes to the agent.
+    newValue: New value
+    check: Check again
+    discard: Discard edits
+    logged: 'Edited in review, no model call: {changes}'
+    noChanges: no values changed
+    field:
+      name: Name
+      image: Image
+      replicas: Replicas
+      port: Container port
+      web: Web port name
   nav:
     label: A2UI Demo
     views: Views
