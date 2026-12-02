@@ -15,6 +15,7 @@ import { composeEditRoute } from '../host/compose-edit';
 import type { SavedView } from '../host/saved-views';
 import { applyViewContext, type ViewContext } from '../host/view-context';
 import A2uiWatchToggle from '../host/A2uiWatchToggle.vue';
+import A2uiChildViewFrame from '../host/A2uiChildViewFrame.vue';
 
 // A pinned view drawn where it's pinned, with no model call: live components show the cluster
 // now and write-gate buttons work. A button that would ask the agent points to the full view.
@@ -147,19 +148,21 @@ const openRoute = computed(() => ({
       color="error"
       :label="session.errors.value.map((e) => `${ e.code }: ${ e.message }`).join('\n')"
     />
-    <RcSection
-      type="primary"
-      mode="no-header"
-      background="primary"
-      :expandable="false"
-    >
-      <A2uiSurface
-        v-for="surface in session.surfaces.value"
-        :key="surface.id"
-        :surface="surface"
-        :catalogs="session.catalogs"
-      />
-    </RcSection>
+    <A2uiChildViewFrame :host="host">
+      <RcSection
+        type="primary"
+        mode="no-header"
+        background="primary"
+        :expandable="false"
+      >
+        <A2uiSurface
+          v-for="surface in session.surfaces.value"
+          :key="surface.id"
+          :surface="surface"
+          :catalogs="session.catalogs"
+        />
+      </RcSection>
+    </A2uiChildViewFrame>
   </section>
 </template>
 

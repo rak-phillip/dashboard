@@ -138,6 +138,40 @@ export function trimWorkloadSummary(raw: Json, fallbackKind?: string, now = Date
   };
 }
 
+/**
+ * Reads what a Deployment's history is built from, with the user's session: its namespace's
+ * ReplicaSets, pods and events, and the metadata (never the contents) of the ConfigMaps and Secrets
+ * its revisions reference. Shared by the get_workload_history tool and the "Change" Query kind.
+ */
+export async function loadWorkloadHistory(get: ClusterGet, namespace: string, deployment: Json) {
+  const [replicaSets, pods, events] = await Promise.all(['apps.replicaset', 'pod', 'event'].map(async(type) => (await get(type, namespace)).data ?? []));
+  const owned: Json[] = replicaSets.filter((rs: Json) => ownedBy(rs, deployment));
+  const refs = owned.map((rs) => referencedConfig(rs.spec?.template));
+  const wanted = [
+    ...[...new Set(refs.flatMap((r) => r.configMaps))].map((n) => ['configmap', 'ConfigMap', n]),
+    ...[...new Set(refs.flatMap((r) => r.secrets))].map((n) => ['secret', 'Secret', n]),
+  ];
+  // Only metadata is kept; a missing or forbidden ConfigMap or Secret is left out.
+  const configs = (await Promise.all(wanted.map(async([type, kind, n]) => {
+    try {
+      const { metadata } = await get(type, `${ namespace }/${ encodeURIComponent(n) }`);
+
+      return [{
+        kind,
+        metadata: {
+          name: metadata?.name, creationTimestamp: metadata?.creationTimestamp, managedFields: (metadata?.managedFields ?? []).map((f: Json) => ({ time: f.time }))
+        }
+      }];
+    } catch {
+      return [];
+    }
+  }))).flat();
+
+  return buildWorkloadHistory({
+    deployment, replicaSets, pods, events, configs
+  });
+}
+
 export function trimPods(list: Json[]) {
   return list.slice(0, MAX_PODS).map((pod) => {
     const statuses: Json[] = pod.status?.containerStatuses ?? [];
@@ -406,33 +440,7 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
       return source.project(await get(source.type, `${ namespace }/${ name }`));
     },
     async get_workload_history(input) {
-      const deployment = await getWorkloadRaw('Deployment', String(input.name ?? ''));
-      const [replicaSets, pods, events] = await Promise.all(['apps.replicaset', 'pod', 'event'].map(async(type) => (await get(type, namespace)).data ?? []));
-      const owned: Json[] = replicaSets.filter((rs: Json) => ownedBy(rs, deployment));
-      const refs = owned.map((rs) => referencedConfig(rs.spec?.template));
-      const wanted = [
-        ...[...new Set(refs.flatMap((r) => r.configMaps))].map((n) => ['configmap', 'ConfigMap', n]),
-        ...[...new Set(refs.flatMap((r) => r.secrets))].map((n) => ['secret', 'Secret', n]),
-      ];
-      // Only metadata is kept; a missing or forbidden ConfigMap or Secret is left out.
-      const configs = (await Promise.all(wanted.map(async([type, kind, n]) => {
-        try {
-          const { metadata } = await get(type, `${ namespace }/${ encodeURIComponent(n) }`);
-
-          return [{
-            kind,
-            metadata: {
-              name: metadata?.name, creationTimestamp: metadata?.creationTimestamp, managedFields: (metadata?.managedFields ?? []).map((f: Json) => ({ time: f.time }))
-            }
-          }];
-        } catch {
-          return [];
-        }
-      }))).flat();
-
-      return buildWorkloadHistory({
-        deployment, replicaSets, pods, events, configs
-      });
+      return loadWorkloadHistory(get, namespace, await getWorkloadRaw('Deployment', String(input.name ?? '')));
     },
     async get_app_storage(input) {
       const kind = String(input.kind ?? 'Deployment');

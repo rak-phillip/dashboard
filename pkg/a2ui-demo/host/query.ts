@@ -1,5 +1,6 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue';
-import { WORKLOAD_TYPES, trimWorkloadSummary, type ClusterGet } from '../live/cluster-tools';
+import { loadWorkloadHistory, WORKLOAD_TYPES, trimWorkloadSummary, type ClusterGet } from '../live/cluster-tools';
+import type { WorkloadHistory } from '../live/workload-history';
 import type { QueryResolver, QueryRow } from '../rancher-catalog/live-query';
 import { isUnhealthy, listResources, listSpecProblem, listType } from './resource-list';
 import { dataSourceFor } from './extensions';
@@ -130,10 +131,54 @@ export function projectRelatedRow(related: RelatedResource, namespace: string, n
   return { ...projectRow(related.kind, related.resource, now), usedAs };
 }
 
+/**
+ * A Deployment's history as rows, newest first: rollouts, config edits, warnings and restarts. The
+ * suspect change (a heuristic: the newest rollout or config edit with a problem after it) and every
+ * warning or restart are highlighted. Revisions are numbers so a row's buttons can pass them on.
+ */
+export function projectHistoryRows(history: WorkloadHistory, now = Date.now()): QueryRow[] {
+  return history.entries.map((entry, i) => {
+    const suspect = !!history.suspect && entry.time === history.suspect.time && entry.object === history.suspect.object;
+    const problem = entry.type === 'warning' || entry.type === 'restart';
+    const row: QueryRow = {
+      id:        `Change/${ history.namespace }/${ i }/${ entry.object }`,
+      kind:      'Change',
+      name:      entry.title,
+      namespace: String(history.namespace ?? ''),
+      time:      entry.time,
+      age:       age(entry.time, now),
+      type:      entry.type,
+      title:     entry.title,
+      detail:    entry.detail,
+      object:    entry.object,
+      isRollout: entry.type === 'rollout',
+      isCurrent: entry.type === 'rollout' && entry.revision === history.currentRevision,
+      suspect,
+      unhealthy: suspect || problem,
+      health:    suspect ? 'Suspect' : problem ? 'Unhealthy' : 'Healthy',
+    };
+
+    if (entry.revision !== undefined) {
+      row.revision = entry.revision;
+    }
+    if (entry.previousRevision !== undefined) {
+      row.previousRevision = entry.previousRevision;
+    }
+    if (entry.count !== undefined) {
+      row.count = entry.count;
+    }
+
+    return row;
+  });
+}
+
 /** Why a Query can't run, checked before any request; undefined when it can. */
 export function querySpecProblem({
   kind, labelSelector, namespace, relatedKind, relatedName
 }: { kind: string; labelSelector?: string; namespace?: string; relatedKind?: string; relatedName?: string }): string | undefined {
+  if (kind === 'Change') {
+    return relatedKind === 'Deployment' && NAME.test(relatedName ?? '') && NAME.test(namespace ?? '') ? undefined : 'kind Change needs relatedKind Deployment, relatedName and namespace';
+  }
   if (relatedKind || relatedName) {
     const kinds = kind.split(',').map((k) => k.trim()).filter(Boolean);
     const unknown = kinds.filter((k) => !(RELATED_KINDS as readonly string[]).includes(k));
@@ -195,6 +240,17 @@ export function createQueryResolver(get: ClusterGet): QueryResolver {
     async function run() {
       try {
         const now = Date.now();
+
+        if (kind === 'Change') {
+          const deployment = await get(WORKLOAD_TYPES.Deployment, `${ namespace }/${ relatedName }`);
+          const history = projectHistoryRows(await loadWorkloadHistory(get, namespace as string, deployment), now);
+
+          // Newest first, as the timeline reads; a filter keeps only the problems and the suspect.
+          rows.value = history.filter((row) => !onlyUnhealthy || row.unhealthy).slice(0, MAX_ROWS);
+          error.value = undefined;
+
+          return;
+        }
         const projected = related ? (await listRelated(get, kinds, namespace as string, relatedKind as string, relatedName as string)).map((r) => projectRelatedRow(r, namespace as string, now)) : (await listForQuery(get, kind, namespace || undefined, labelSelector)).map(({ kind: itemKind, resource }) => projectRow(itemKind, resource, now));
 
         rows.value = projected

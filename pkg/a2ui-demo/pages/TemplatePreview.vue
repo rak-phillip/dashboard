@@ -4,6 +4,7 @@ import { Banner } from '@components/Banner';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { applyRenderBatch } from '../live/render-batch';
 import type { DashboardA2uiHost } from '../host';
+import A2uiChildViewFrame from '../host/A2uiChildViewFrame.vue';
 import { applyViewContext, type ViewContext } from '../host/view-context';
 
 // A composed view drawn for one sample resource, the way it will render where it's published: a fresh
@@ -36,18 +37,20 @@ applyViewContext(session, props.context);
       color="error"
       :label="session.errors.value.map((e) => `${ e.code }: ${ e.message }`).join('\n')"
     />
-    <RcSection
-      type="primary"
-      mode="no-header"
-      background="primary"
-      :expandable="false"
-    >
-      <A2uiSurface
-        v-for="surface in session.surfaces.value"
-        :key="surface.id"
-        :surface="surface"
-        :catalogs="session.catalogs"
-      />
-    </RcSection>
+    <A2uiChildViewFrame :host="host">
+      <RcSection
+        type="primary"
+        mode="no-header"
+        background="primary"
+        :expandable="false"
+      >
+        <A2uiSurface
+          v-for="surface in session.surfaces.value"
+          :key="surface.id"
+          :surface="surface"
+          :catalogs="session.catalogs"
+        />
+      </RcSection>
+    </A2uiChildViewFrame>
   </div>
 </template>

@@ -139,7 +139,7 @@ describe('moveComponent', () => {
 
 describe('palette', () => {
   it('offers layout and live resource components for a workload template', () => {
-    expect(paletteFor(resourceScope).map((i) => i.key)).toStrictEqual(['section', 'row', 'text', 'status', 'usage', 'map', 'pods', 'storageConfig', 'volumeMeters']);
+    expect(paletteFor(resourceScope).map((i) => i.key)).toStrictEqual(['section', 'row', 'text', 'status', 'usage', 'map', 'pods', 'storageConfig', 'volumeMeters', 'timeline']);
   });
 
   it('offers layout and cluster-wide components for the whole cluster', () => {
@@ -187,6 +187,18 @@ describe('palette', () => {
     const byId = Object.fromEntries(instantiatePaletteItem(meters, resourceScope, once).map((c) => [c.id, c]));
 
     expect(byId.volumesEmpty2?.rows).toStrictEqual({ '@path': '/data/volumesQuery2' });
+  });
+
+  it('offers the change timeline only for Deployments, which keep revisions', () => {
+    expect(paletteFor({ kind: 'StatefulSet', clusterWide: false }).map((i) => i.key)).not.toContain('timeline');
+  });
+
+  it('renames a timeline row\'s buttons and their labels together', () => {
+    const timeline = PALETTE.find((i) => i.key === 'timeline') as (typeof PALETTE)[number];
+    const once = insertComponents(view(), instantiatePaletteItem(timeline, resourceScope, view()), { parentId: 'root', index: 0 });
+    const byId = Object.fromEntries(instantiatePaletteItem(timeline, resourceScope, once).map((c) => [c.id, c]));
+
+    expect({ actions: byId.timelineRow2?.actions, label: byId.timelineDiff2?.child }).toStrictEqual({ actions: ['timelineDiff2', 'timelineRollback2'], label: 'timelineDiffLabel2' });
   });
 });
 

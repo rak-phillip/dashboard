@@ -456,6 +456,8 @@ export interface PaletteItem {
   build: (scope: PaletteScope) => JsonObject[];
   /** Only offered where it makes sense. */
   where: 'any' | 'resource' | 'cluster';
+  /** For a resource, only these workload kinds (the change timeline needs a Deployment's revisions). */
+  kinds?: string[];
 }
 
 const ctx = (field: string) => ({ '@path': `/context/${ field }` });
@@ -572,6 +574,57 @@ export const PALETTE: PaletteItem[] = [
     ]
   },
   {
+    key:   'timeline',
+    where: 'resource',
+    kinds: ['Deployment'],
+    build: () => [
+      dash({
+        id: 'timeline', component: 'Section', title: 'What changed', type: 'secondary', children: ['timelineQuery', 'timelineTable']
+      }),
+      dash({
+        id: 'timelineQuery', component: 'Query', kind: 'Change', namespace: ctx('namespace'), relatedKind: ctx('kind'), relatedName: ctx('name'), rows: { '@path': '/data/timelineQuery' }
+      }),
+      dash({
+        id: 'timelineTable', component: 'DataTable', columns: ['When', 'Change', 'Detail'], emptyText: 'No changes Kubernetes still remembers', children: { componentId: 'timelineRow', path: '/data/timelineQuery' }
+      }),
+      dash({
+        id: 'timelineRow', component: 'TableRow', cells: [{ '@path': 'age' }, { '@path': 'title' }, { '@path': 'detail' }], highlight: { '@path': 'unhealthy' }, showActions: { '@path': 'isRollout' }, actions: ['timelineDiff', 'timelineRollback']
+      }),
+      {
+        id:        'timelineDiff',
+        component: 'Button',
+        child:     'timelineDiffLabel',
+        action:    {
+          event: {
+            name:    'view_revision_diff',
+            context: {
+              name: ctx('name'), revision: { '@path': 'revision' }, previousRevision: { '@path': 'previousRevision' }
+            }
+          }
+        }
+      },
+      {
+        id: 'timelineDiffLabel', component: 'Text', text: 'View diff'
+      },
+      {
+        id:        'timelineRollback',
+        component: 'Button',
+        child:     'timelineRollbackLabel',
+        action:    {
+          event: {
+            name:    'review_rollback',
+            context: {
+              kind: 'Deployment', namespace: ctx('namespace'), name: ctx('name'), revision: { '@path': 'revision' }
+            }
+          }
+        }
+      },
+      {
+        id: 'timelineRollbackLabel', component: 'Text', text: 'Roll back'
+      },
+    ]
+  },
+  {
     key:   'unhealthyWorkloads',
     where: 'cluster',
     build: () => [dash({
@@ -600,7 +653,7 @@ export const PALETTE: PaletteItem[] = [
 
 /** The palette items that fit a location. */
 export function paletteFor(scope: PaletteScope): PaletteItem[] {
-  return PALETTE.filter((item) => item.where === 'any' || (scope.clusterWide ? item.where === 'cluster' : item.where === 'resource' && !!scope.kind));
+  return PALETTE.filter((item) => item.where === 'any' || (scope.clusterWide ? item.where === 'cluster' : item.where === 'resource' && !!scope.kind && (!item.kinds || item.kinds.includes(scope.kind))));
 }
 
 /**
@@ -645,6 +698,12 @@ export function instantiatePaletteItem(item: PaletteItem, scope: PaletteScope, m
       const source = String(comp.children.path).replace('/data/', '');
 
       out.children = { componentId: rename(comp.children.componentId), path: `/data/${ renamed.get(source) ?? source }` };
+    }
+    if (Array.isArray(comp.actions)) {
+      out.actions = comp.actions.map(rename);
+    }
+    if (typeof comp.child === 'string') {
+      out.child = rename(comp.child);
     }
     if (comp.component === 'Query' && comp.rows?.['@path']) {
       out.rows = { '@path': `/data/${ out.id }` };
