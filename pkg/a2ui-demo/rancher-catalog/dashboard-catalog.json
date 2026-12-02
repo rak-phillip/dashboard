@@ -169,6 +169,67 @@
       "required": [
         "kind"
       ]
+    },
+    "DataTable": {
+      "type": "object",
+      "description": "A table of rows, rendered with Rancher Dashboard's table colors. Put the rows in the data model as a list and generate one TableRow per item with a ChildList template ({\"componentId\": \"<a TableRow>\", \"path\": \"/rows\"}), so each row's cells and buttons bind to their own item with relative paths. Use it for timelines, comparisons and any list where each row has the same fields; keep live resource status in ResourceList and ResourceSummary instead.",
+      "properties": {
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional short caption above the table."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Column headings, in the same order as each TableRow's cells. Leave out a heading for the row actions; Dashboard adds that column."
+        },
+        "emptyText": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Shown instead of the table when there are no rows."
+        },
+        "children": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "The rows: TableRow components, normally a template over a data model list."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "columns",
+        "children"
+      ]
+    },
+    "TableRow": {
+      "type": "object",
+      "description": "One row of a DataTable. Inside a ChildList template, bind cells with relative paths (for example {\"@path\": \"time\"}) so each row shows its own item, and give action buttons a context bound the same way, so a button acts on its row.",
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "common_types.json#/$defs/DynamicString"
+          },
+          "description": "The cell texts, in the order of the DataTable's columns."
+        },
+        "highlight": {
+          "$ref": "common_types.json#/$defs/DynamicBoolean",
+          "description": "Marks the row, for example the change nearest a failure. Bind it to a boolean in the item."
+        },
+        "showActions": {
+          "$ref": "common_types.json#/$defs/DynamicBoolean",
+          "description": "Whether this row shows its action buttons (default true). Every row of a template shares the same buttons, so bind this to a boolean in the item (for example hasDiff) to show them only where they apply."
+        },
+        "actions": {
+          "$ref": "common_types.json#/$defs/ChildList",
+          "description": "Optional Buttons shown at the end of the row."
+        }
+      },
+      "required": [
+        "cells"
+      ]
     }
   }
 }

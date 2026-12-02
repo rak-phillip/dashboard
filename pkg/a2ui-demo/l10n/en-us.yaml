@@ -1,4 +1,16 @@
 a2uiDemo:
+  child:
+    opened: 'Opened the diff for {name} revision {revision} (read-only, no model call)'
+    back: Back to the answer
+    answer: Answer
+    revisionDiff: '{name}: revision {from} → {to}'
+    revisionDiffPending: '{name}: revision {revision}'
+    loading: Reading the revisions…
+    masked: Environment values and arguments are masked. This compares the pod templates Kubernetes kept for each revision.
+    notFound: Kubernetes no longer keeps this revision (or the one before it), so there's nothing to compare.
+    noPrevious: This is the first revision Kubernetes keeps, so there's nothing to compare it with.
+  table:
+    actions: Actions
   edit:
     button: Edit
     hint: Change the values and check again. Dashboard plans the change again, rechecks it, and has Kubernetes dry-run it. Nothing goes to the agent.

@@ -301,3 +301,54 @@ export function buildWorkloadHistory({
     truncated: dated.length > MAX_ENTRIES,
   };
 }
+
+const MASK = '••••••';
+
+/** A pod template copy for a diff: environment values and arguments masked, the pod-template-hash label dropped. */
+export function maskTemplate(template: Json | undefined): Json {
+  const copy: Json = JSON.parse(JSON.stringify(template ?? {}));
+
+  delete copy.metadata?.labels?.['pod-template-hash'];
+  for (const c of [...(copy.spec?.containers ?? []), ...(copy.spec?.initContainers ?? [])]) {
+    for (const e of c.env ?? []) {
+      if (e.value !== undefined) {
+        e.value = MASK;
+      }
+    }
+    if (c.command) {
+      c.command = c.command.map(() => MASK);
+    }
+    if (c.args) {
+      c.args = c.args.map(() => MASK);
+    }
+  }
+
+  return copy;
+}
+
+export type RevisionDiff =
+  | { ok: true; name: string; from: number; to: number; before: Json; after: Json }
+  | { ok: false; reason: 'notFound' | 'noPrevious' };
+
+/** The masked pod templates of two revisions of a Deployment, for a side-by-side diff. */
+export function revisionDiff(deployment: Json, replicaSets: Json[], revision: number, previousRevision?: number): RevisionDiff {
+  const owned = replicaSets.filter((rs) => ownedBy(rs, deployment));
+  const byRevision = (n: number) => owned.find((rs) => revisionOf(rs) === n);
+  const target = byRevision(revision);
+
+  if (!target) {
+    return { ok: false, reason: 'notFound' };
+  }
+
+  const earlier = owned.map(revisionOf).filter((n): n is number => n !== undefined && n < revision).sort((a, b) => b - a);
+  const from = previousRevision ?? earlier[0];
+  const previous = from === undefined ? undefined : byRevision(from);
+
+  if (from === undefined || !previous) {
+    return { ok: false, reason: from === undefined ? 'noPrevious' : 'notFound' };
+  }
+
+  return {
+    ok: true, name: deployment.metadata?.name, from, to: revision, before: maskTemplate(previous.spec?.template), after: maskTemplate(target.spec?.template)
+  };
+}

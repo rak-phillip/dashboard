@@ -1,4 +1,6 @@
-import { buildWorkloadHistory, lastModified, referencedConfig, templateChanges } from '../workload-history';
+import {
+  buildWorkloadHistory, lastModified, maskTemplate, referencedConfig, revisionDiff, templateChanges
+} from '../workload-history';
 
 type Json = Record<string, any>;
 
@@ -192,5 +194,65 @@ describe('buildWorkloadHistory', () => {
 
   it('never includes environment values anywhere', () => {
     expect(JSON.stringify(history())).not.toContain('"25"');
+  });
+});
+
+describe('maskTemplate', () => {
+  it('masks environment values but keeps their names', () => {
+    expect(maskTemplate(rs2.spec.template).spec.containers[0].env).toStrictEqual([{ name: 'ORDERS_BATCH_SIZE', value: '••••••' }]);
+  });
+
+  it('keeps references to ConfigMaps and Secrets', () => {
+    const env = [{ name: 'X', valueFrom: { secretKeyRef: { name: 's', key: 'k' } } }];
+
+    expect(maskTemplate(template({ env })).spec.containers[0].env).toStrictEqual(env);
+  });
+
+  it('masks command and arguments', () => {
+    const masked = maskTemplate(template({ command: ['run'], args: ['--token=abc'] })).spec.containers[0];
+
+    expect({ command: masked.command, args: masked.args }).toStrictEqual({ command: ['••••••'], args: ['••••••'] });
+  });
+
+  it('drops the pod-template-hash label', () => {
+    expect(maskTemplate({ metadata: { labels: { app: 'orders', 'pod-template-hash': 'abc' } } }).metadata.labels).toStrictEqual({ app: 'orders' });
+  });
+
+  it('leaves the original untouched', () => {
+    maskTemplate(rs2.spec.template);
+
+    expect(rs2.spec.template.spec.containers[0].env[0].value).toBe('50');
+  });
+});
+
+describe('revisionDiff', () => {
+  it('compares a revision with the one before it', () => {
+    const diff = revisionDiff(deployment, [rs1, rs2, rs3], 3);
+
+    expect(diff.ok && {
+      from: diff.from, to: diff.to, before: diff.before.spec.containers[0].readinessProbe.httpGet.port, after: diff.after.spec.containers[0].readinessProbe.httpGet.port
+    }).toStrictEqual({
+      from: 2, to: 3, before: 8080, after: 8081
+    });
+  });
+
+  it('compares with a chosen earlier revision', () => {
+    const diff = revisionDiff(deployment, [rs1, rs2, rs3], 3, 1);
+
+    expect(diff.ok && diff.from).toBe(1);
+  });
+
+  it.each([
+    [1, undefined, 'noPrevious'],
+    [7, undefined, 'notFound'],
+    [3, 9, 'notFound'],
+  ])('revision %p against %p is rejected as %p', (revision, previous, reason) => {
+    expect(revisionDiff(deployment, [rs1, rs2, rs3], revision, previous)).toStrictEqual({ ok: false, reason });
+  });
+
+  it('ignores ReplicaSets of other Deployments', () => {
+    const foreign = { ...rs2, metadata: { ...rs2.metadata, ownerReferences: [{ uid: 'other' }] } };
+
+    expect(revisionDiff(deployment, [rs1, foreign, rs3], 3)).toStrictEqual({ ...revisionDiff(deployment, [rs1, rs3], 3) });
   });
 });

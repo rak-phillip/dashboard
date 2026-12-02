@@ -405,3 +405,91 @@ describe('editing a planned change in the review', () => {
     expect(host.create.plan.value?.ok ? host.create.plan.value.spec.image : undefined).toBe('deluan/navidrome:0.54.0');
   });
 });
+
+describe('view_revision_diff', () => {
+  const owner = { uid: 'd1' };
+  const rs = (revision: number, port: number) => ({
+    metadata: {
+      name: `orders-r${ revision }`, ownerReferences: [owner], annotations: { 'deployment.kubernetes.io/revision': String(revision) }
+    },
+    spec: {
+      template: {
+        spec: {
+          containers: [{
+            name: 'orders', env: [{ name: 'A', value: 'secret-ish' }], readinessProbe: { httpGet: { port } }
+          }]
+        }
+      }
+    },
+  });
+  const orders = {
+    kind:     'Deployment',
+    metadata: {
+      name: 'orders', namespace: 'a2ui-demo', uid: 'd1'
+    },
+    spec: { template: { spec: { containers: [{ name: 'orders' }] } } }
+  };
+
+  beforeEach(() => {
+    mockStore.dispatch.mockReset();
+    mockStore.dispatch.mockImplementation((_type: string, req: { url: string }) => Promise.resolve(req.url.includes('replicaset') ? { data: [rs(2, 8080), rs(3, 8081)] } : orders));
+  });
+
+  it('is handled in the browser', () => {
+    const { host } = mountHost();
+
+    expect(host.onAction(action('view_revision_diff', { name: 'orders', revision: 3 }))).toBe(true);
+  });
+
+  it('opens a masked diff of the revision and the one before it', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('view_revision_diff', { name: 'orders', revision: 3 }));
+    await flush();
+    const view = host.child.view.value;
+
+    expect(view?.diff?.ok && {
+      pending: view.pending, from: view.diff.from, to: view.diff.to, env: view.diff.after.spec.containers[0].env
+    }).toStrictEqual({
+      pending: false, from: 2, to: 3, env: [{ name: 'A', value: '••••••' }]
+    });
+  });
+
+  it('reads only, never writes', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('view_revision_diff', { name: 'orders', revision: 3 }));
+    await flush();
+
+    expect(mockStore.dispatch.mock.calls.map(([, req]) => req.method ?? 'get')).toStrictEqual(['get', 'get']);
+  });
+
+  it('reports a revision Kubernetes no longer keeps', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('view_revision_diff', { name: 'orders', revision: 9 }));
+    await flush();
+
+    expect(host.child.view.value?.diff).toStrictEqual({ ok: false, reason: 'notFound' });
+  });
+
+  it('closes with Back', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('view_revision_diff', { name: 'orders', revision: 3 }));
+    await flush();
+    host.child.close();
+
+    expect(host.child.view.value).toBeUndefined();
+  });
+
+  it('drops a result that arrives after Back', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('view_revision_diff', { name: 'orders', revision: 3 }));
+    host.child.close();
+    await flush();
+
+    expect(host.child.view.value).toBeUndefined();
+  });
+});

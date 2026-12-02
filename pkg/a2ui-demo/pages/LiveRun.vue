@@ -13,7 +13,7 @@ import { createClusterTools } from '../live/cluster-tools';
 import { useLiveDiagnosis, type LiveEvent } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import {
-  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+  A2uiChildViewFrame, A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
 } from '../host';
 import EventLog from './EventLog.vue';
 import type { LogEntry } from './types';
@@ -86,6 +86,7 @@ const session = useA2uiSession({
       kind: 'out', summary: action.name, details: [JSON.stringify(ctx, null, 2)]
     });
     host.rollout.stop();
+    host.child.close();
     live.sendAction({
       name:    action.name,
       context: ctx,
@@ -175,6 +176,7 @@ async function ask(override?: string) {
 
   question.value = '';
   askedPrompt.value = prompt;
+  host.child.close();
   const asking = live.ask(prompt);
 
   await nextTick();
@@ -302,20 +304,22 @@ onMounted(() => {
             source="demo page"
           />
           <!-- The page background, so agent Sections and Cards alternate from it (RcSection's own rule). -->
-          <RcSection
-            class="surface-root"
-            type="primary"
-            mode="no-header"
-            background="primary"
-            :expandable="false"
-          >
-            <A2uiSurface
-              v-for="surface in session.surfaces.value"
-              :key="surface.id"
-              :surface="surface"
-              :catalogs="session.catalogs"
-            />
-          </RcSection>
+          <A2uiChildViewFrame :host="host">
+            <RcSection
+              class="surface-root"
+              type="primary"
+              mode="no-header"
+              background="primary"
+              :expandable="false"
+            >
+              <A2uiSurface
+                v-for="surface in session.surfaces.value"
+                :key="surface.id"
+                :surface="surface"
+                :catalogs="session.catalogs"
+              />
+            </RcSection>
+          </A2uiChildViewFrame>
         </div>
       </div>
       <EventLog :entries="log" />

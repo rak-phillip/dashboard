@@ -11,7 +11,7 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { createClusterTools } from '../live/cluster-tools';
 import { useLiveDiagnosis } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
-import { A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
+import { A2uiChildViewFrame, A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
 import type { SavedView } from '../host/saved-views';
 import { describeForModel } from '../host/extensions';
 
@@ -64,6 +64,7 @@ const session = useA2uiSession({
 
     activeAction.value = action.name === 'show_overview' ? t('a2uiDemo.live.loadingOverview', {}, true) : targetName ? t('a2uiDemo.live.investigatingTarget', { name: targetName }, true) : t('a2uiDemo.live.runningAction', { action: action.name }, true);
     props.host.rollout.stop();
+    props.host.child.close();
     live.sendAction({ name: action.name, context: ctx }, live.turnCount.value === 0 ? savedPreamble() : undefined).finally(() => {
       activeAction.value = undefined;
     });
@@ -102,6 +103,7 @@ async function askFollowUp() {
   followUp.value = '';
   lastPrompt.value = prompt;
   props.host.rollout.stop();
+  props.host.child.close();
   const message = live.turnCount.value === 0 ? `${ savedPreamble() } Follow-up question: ${ prompt }` : prompt;
 
   await live.ask(message);
@@ -215,19 +217,21 @@ applyRenderBatch(session, props.view.messages);
         source="demo page"
         @saved="emit('saved', $event)"
       />
-      <RcSection
-        type="primary"
-        mode="no-header"
-        background="primary"
-        :expandable="false"
-      >
-        <A2uiSurface
-          v-for="surface in session.surfaces.value"
-          :key="surface.id"
-          :surface="surface"
-          :catalogs="session.catalogs"
-        />
-      </RcSection>
+      <A2uiChildViewFrame :host="host">
+        <RcSection
+          type="primary"
+          mode="no-header"
+          background="primary"
+          :expandable="false"
+        >
+          <A2uiSurface
+            v-for="surface in session.surfaces.value"
+            :key="surface.id"
+            :surface="surface"
+            :catalogs="session.catalogs"
+          />
+        </RcSection>
+      </A2uiChildViewFrame>
     </div>
   </div>
 </template>

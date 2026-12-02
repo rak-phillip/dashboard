@@ -49,5 +49,18 @@
       "Never put a secret value in the data model or in a TextField (not even variant \"obscured\"). For each entry in secrets, show a SecretField (Rancher Dashboard catalog) with \"name\" set to that setting's name; its value stays in the user's browser. If the app generates a value itself on first start (for example an admin account created in its web UI), say so instead of asking for it.",
       "One Button with the review_app action. Never claim anything was created; after the user confirms, Dashboard shows the rollout and a link to the web UI."
     ]
+  },
+  {
+    "name": "view_revision_diff",
+    "summary": "Dashboard opens a child view comparing the pod templates of two revisions of a Deployment in the user's namespace, read with the user's own permissions, with environment values and arguments masked. It changes nothing, and the user returns to your answer with Back.",
+    "context": {
+      "name": "the Deployment name",
+      "revision": "{\"@path\": \"revision\"} inside a TableRow template: the revision to show",
+      "previousRevision": "{\"@path\": \"previousRevision\"}: the revision to compare it with; leave it out to compare with the revision before"
+    },
+    "rules": [
+      "Use it as the action of a \"View diff\" Button in a change timeline (a DataTable whose rows come from get_workload_history entries copied into the data model). Every templated row shares the button, so bind the TableRow's showActions to a boolean in each item that is true only for rollouts with a previousRevision.",
+      "Don't describe the diff yourself beyond what get_workload_history said changed: the user sees the real one."
+    ]
   }
 ]

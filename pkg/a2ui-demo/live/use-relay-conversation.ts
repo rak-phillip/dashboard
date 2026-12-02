@@ -63,6 +63,7 @@ export function useRelayConversation(options: RelayConversationOptions) {
 
       activeAction.value = target ? t('a2uiDemo.live.investigatingTarget', { name: target }, true) : t('a2uiDemo.live.runningAction', { action: action.name }, true);
       options.host.rollout.stop();
+      options.host.child.close();
       live.sendAction({ name: action.name, context: ctx }).finally(() => {
         activeAction.value = undefined;
       });
@@ -91,6 +92,7 @@ export function useRelayConversation(options: RelayConversationOptions) {
   function ask(prompt: string) {
     askedPrompt.value = prompt;
     options.host.rollout.stop();
+    options.host.child.close();
 
     return live.ask(prompt);
   }

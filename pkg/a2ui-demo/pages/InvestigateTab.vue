@@ -8,7 +8,7 @@ import { LabeledInput } from '@components/Form/LabeledInput';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiSurface } from '../a2ui-vue';
 import {
-  A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, checkTemplate, contextForResource, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
+  A2uiChildViewFrame, A2uiHostDialogs, A2uiRolloutCard, A2uiSaveView, checkTemplate, contextForResource, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost
 } from '../host';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
@@ -192,19 +192,21 @@ function askFollowUp() {
           {{ t('a2uiDemo.investigate.makeTemplate', { kind }, true) }}
         </RcButton>
       </div>
-      <RcSection
-        type="primary"
-        mode="no-header"
-        background="primary"
-        :expandable="false"
-      >
-        <A2uiSurface
-          v-for="surface in session.surfaces.value"
-          :key="surface.id"
-          :surface="surface"
-          :catalogs="session.catalogs"
-        />
-      </RcSection>
+      <A2uiChildViewFrame :host="host">
+        <RcSection
+          type="primary"
+          mode="no-header"
+          background="primary"
+          :expandable="false"
+        >
+          <A2uiSurface
+            v-for="surface in session.surfaces.value"
+            :key="surface.id"
+            :surface="surface"
+            :catalogs="session.catalogs"
+          />
+        </RcSection>
+      </A2uiChildViewFrame>
     </div>
     <A2uiHostDialogs :host="host" />
   </div>

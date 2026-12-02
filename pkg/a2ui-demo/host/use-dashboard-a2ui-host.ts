@@ -21,6 +21,7 @@ import {
 } from './extensions';
 import { planFieldChange } from './field-change';
 import { isExtensionCreatePlan, planExtensionCreate, type ExtensionCreatePlan } from './extension-create';
+import { revisionDiff, type RevisionDiff } from '../live/workload-history';
 
 export type Validation = 'pending' | 'valid' | 'invalid';
 
@@ -52,7 +53,7 @@ export interface DashboardA2uiHostOptions {
  * learn them from gate-actions.json, and a test keeps the two lists in step. `review_patch` is
  * the replay fixture's older name for `review_change`.
  */
-export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_app', 'review_patch'];
+export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_app', 'view_revision_diff', 'review_patch'];
 
 /**
  * What a Dashboard page needs to host agent-generated UI: the catalogs, live resource status,
@@ -107,6 +108,50 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const createValidationError = ref<string>();
   const creating = ref(false);
   const createError = ref<string>();
+
+  // A host-side child view over the agent's answer (A2UI has no navigation); Back closes it.
+  const childView = shallowRef<{ type: 'revisionDiff'; pending: boolean; diff?: RevisionDiff; name: string; revision: number }>();
+
+  /** Reads the Deployment and its ReplicaSets with the user's session and opens the masked revision diff. */
+  async function openRevisionDiff(action: ActionPayload) {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+    const name = String(context.name ?? '');
+    const revision = Number(context.revision);
+    const previous = context.previousRevision === undefined || context.previousRevision === null || context.previousRevision === '' ? undefined : Number(context.previousRevision);
+    const namespace = namespaceFor(action);
+    const view: NonNullable<typeof childView.value> = {
+      type: 'revisionDiff', pending: true, name, revision
+    };
+
+    childView.value = view;
+    log({ kind: 'review', summary: t('a2uiDemo.child.opened', { name, revision }, true) });
+
+    let diff: RevisionDiff;
+
+    try {
+      if (!namespace || !Number.isInteger(revision)) {
+        throw new Error('no namespace or revision');
+      }
+      const [deployment, replicaSets] = await Promise.all([
+        toolsFor(namespace).getWorkloadRaw('Deployment', name),
+        client.get('apps.replicaset', namespace),
+      ]);
+
+      diff = revisionDiff(deployment, replicaSets.data ?? [], revision, Number.isInteger(previous) ? previous : undefined);
+    } catch (e) {
+      diff = { ok: false, reason: 'notFound' };
+    }
+    // The user may have gone Back, or opened another row, while this was loading.
+    if (childView.value === view) {
+      childView.value = {
+        ...view, pending: false, diff
+      };
+    }
+  }
+
+  function closeChildView() {
+    childView.value = undefined;
+  }
 
   let rolloutNamespace = '';
   let lastRolloutKey = '';
@@ -502,6 +547,10 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       openApp(action);
 
       return true;
+    case 'view_revision_diff':
+      openRevisionDiff(action);
+
+      return true;
     default: {
       const extension = actionFor(action.name);
 
@@ -573,6 +622,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     // Extensions' catalogs join the core ones (a collect hook); extensions register at load time.
     catalogs:   [rancherVueCatalog, dashboardVueCatalog, ...a2uiRegistry().catalogs.map((c) => c.catalog)],
     views:      createSavedViews(client),
+    child:      { view: childView, close: closeChildView },
     onAction,
     rollout,
     rolloutPercent,
