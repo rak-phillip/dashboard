@@ -292,7 +292,11 @@ ul {
   font-size: 11px;
 }
 
-.name {
+// Kinds like PersistentVolumeClaim and Ingress hosts are long single words; wrap them in narrow columns.
+.name,
+.kind,
+.detail {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 

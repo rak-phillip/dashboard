@@ -13,13 +13,20 @@ const viewsPage: ProductChildCustomPage = {
   sideMenu:  { weight: 100 },
 };
 
+const composePage: ProductChildCustomPage = {
+  name:      'a2ui-compose',
+  labelKey:  'a2uiDemo.nav.compose',
+  component: () => import('./pages/ComposePage.vue'),
+  sideMenu:  { weight: 90 },
+};
+
 const demoGroup: ProductChildGroup = {
   name:      'a2ui-demo',
   labelKey:  'a2uiDemo.nav.label',
   component: () => import('./pages/index.vue'),
   sideMenu:  {
     weight:   1,
-    children: [viewsPage],
+    children: [viewsPage, composePage],
   },
 };
 

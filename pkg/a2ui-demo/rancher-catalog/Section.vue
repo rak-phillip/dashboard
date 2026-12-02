@@ -25,7 +25,9 @@ provide(NESTED_SECTION, true);
 const nodes = computed(() => childNodes(props.children));
 // Nested sections stay secondary so they keep RcSection's 16px padding and radius while
 // RcSection alternates the background; primary has no padding and is only for top-level flush sections.
-const sectionType = computed(() => (!nested && props.type === 'primary' ? 'primary' : 'secondary'));
+// A titled primary section has no padding around its header, so the title sits flush while nested
+// sections are indented (C30); a title always gets the padded secondary panel.
+const sectionType = computed(() => (!nested && props.type === 'primary' && !props.title ? 'primary' : 'secondary'));
 // RcSection only offers expand/collapse through its header.
 const canExpand = computed(() => !!props.title && !!props.expandable);
 const open = ref(props.expanded ?? true);

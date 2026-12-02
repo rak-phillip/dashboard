@@ -15,6 +15,8 @@ import {
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
 import { savedViewsVersion, type SavedView } from '../host/saved-views';
+import Tabbed from '@shell/components/Tabbed/index.vue';
+import Tab from '@shell/components/Tabbed/Tab.vue';
 import PinnedView from './PinnedView.vue';
 
 // An "Investigate" tab on workload detail pages: the agent's diagnosis renders where the user
@@ -42,6 +44,9 @@ const started = computed(() => live.turnCount.value > 0);
 const pinned = shallowRef<SavedView[]>([]);
 // Templates for this kind, drawn with this resource as their context.
 const templates = shallowRef<SavedView[]>([]);
+// Views pinned to this resource first, then templates for its kind.
+const views = computed(() => [...pinned.value, ...templates.value]);
+const tabsKey = computed(() => views.value.map((v) => v.id).join(','));
 const context = computed(() => contextForResource(kind.value, props.resource));
 // Whether the current surface could be saved as a template for every resource of this kind.
 const templateCheck = computed(() => checkTemplate(surfaceMessages.value, context.value));
@@ -96,32 +101,35 @@ function askFollowUp() {
     class="investigate-tab"
     data-testid="a2ui-investigate-tab"
   >
+    <!-- One side tab per view, so several views don't run together. -->
     <div
-      v-if="pinned.length"
+      v-if="views.length"
       class="pinned"
     >
-      <h3>{{ t('a2uiDemo.investigate.pinned', { kind, name }, true) }}</h3>
-      <!-- A view pinned here is about this resource, so it gets the page context too. -->
-      <PinnedView
-        v-for="view in pinned"
-        :key="view.id"
-        :view="view"
-        :host="host"
-        :context="context"
-      />
-    </div>
-    <div
-      v-if="templates.length"
-      class="pinned"
-    >
-      <h3>{{ t('a2uiDemo.investigate.templates', { kind }, true) }}</h3>
-      <PinnedView
-        v-for="view in templates"
-        :key="view.id"
-        :view="view"
-        :host="host"
-        :context="context"
-      />
+      <h3>{{ t('a2uiDemo.investigate.views', { kind, name }, true) }}</h3>
+      <Tabbed
+        :key="tabsKey"
+        class="views-tabs"
+        :side-tabs="true"
+        :use-hash="false"
+        :show-extension-tabs="false"
+        :default-tab="views[0].id"
+      >
+        <Tab
+          v-for="(view, index) in views"
+          :key="view.id"
+          :name="view.id"
+          :label="view.draft ? t('a2uiDemo.views.draftTab', { title: view.title }, true) : view.title"
+          :weight="views.length - index"
+        >
+          <!-- Pinned here or a template for every kind: either way it's about this resource. -->
+          <PinnedView
+            :view="view"
+            :host="host"
+            :context="context"
+          />
+        </Tab>
+      </Tabbed>
     </div>
     <template v-if="!started">
       <p>{{ t('a2uiDemo.investigate.intro', { kind, name }, true) }}</p>

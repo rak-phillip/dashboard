@@ -43,6 +43,8 @@ export interface LiveDiagnosisOptions {
   capabilities: unknown;
   /** Resource kinds and write actions extensions registered (host/extensions.ts `describeForModel`). */
   extensions?: () => unknown;
+  /** Authoring mode: where a composed view will render (see pages/ComposePage.vue); omitted for troubleshooting. */
+  compose?: () => unknown;
   /** Runs one read-only cluster tool. */
   runTool: (name: string, input: unknown) => Promise<ToolResult>;
   /** Applies A2UI messages; returns protocol errors. */
@@ -139,7 +141,7 @@ export function useLiveDiagnosis(options: LiveDiagnosisOptions) {
           method:  'POST',
           headers: { 'content-type': 'application/json' },
           body:    JSON.stringify({
-            conversationId, namespace, capabilities: options.capabilities, extensions: options.extensions?.(), messages
+            conversationId, namespace, capabilities: options.capabilities, extensions: options.extensions?.(), compose: options.compose?.(), messages
           }),
         });
       } catch (e) {

@@ -18,6 +18,8 @@ export interface RelayConversationOptions {
   onEvent?: (event: LiveEvent) => void;
   /** What the page is about, written into each surface at /context so templates can bind to it. */
   context?: () => ViewContext | undefined;
+  /** Authoring mode: the location a composed view is for. */
+  compose?: () => unknown;
 }
 
 /**
@@ -72,6 +74,7 @@ export function useRelayConversation(options: RelayConversationOptions) {
 
   const live = useLiveDiagnosis({
     extensions:   describeForModel,
+    compose:      options.compose,
     relayUrl:     RELAY_URL,
     namespace:    options.namespace,
     capabilities: session.processor.getClientCapabilities({ version: '1.0', includeInlineCatalogs: true }),

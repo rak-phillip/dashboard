@@ -1,4 +1,27 @@
 a2uiDemo:
+  compose:
+    title: Compose a view
+    intro: Build a view for a place in Dashboard instead of asking a question. The model drafts it once; where it's published it renders live for every resource, with no model call. Drafts are only yours until you publish them.
+    startOver: Start over
+    where: 1. Where it goes
+    location: Location
+    locationTab: 'A tab on every {kind}'
+    locationNote: 'It renders on the Investigate tab of every {kind}, with that {kind} as its context, so everything about the resource is bound, never written in.'
+    sample: 2. A sample to preview on
+    sampleLabel: 'Sample {kind}'
+    sampleNote: Switch the sample at any time to check the view works for more than one resource.
+    describe: 3. Describe it
+    describeLabel: What should it show?
+    describePlaceholder: 'For example: a Health view for every {kind} with its pods, their restarts and readiness, and CPU and memory'
+    draftButton: Draft it
+    adjust: 3. Adjust it
+    adjustLabel: What should change?
+    adjustPlaceholder: 'For example: add the resource map, or drop the memory tile'
+    adjustButton: Ask for the change
+    preview: '4. Preview on {name}'
+    save: 5. Save it
+    savedDraft: 'Saved "{title}" as a draft. Only you see it on every {kind}''s Investigate tab until you publish it.'
+    published: 'Published "{title}". It now shows on the Investigate tab of every {kind} for everyone who can read the shared views.'
   query:
     unavailable: Live queries aren't available in this view.
     failed: 'This live list could not be refreshed ({detail}).'
@@ -61,6 +84,7 @@ a2uiDemo:
   nav:
     label: A2UI Demo
     views: Views
+    compose: Compose
   page:
     title: Generative UI troubleshooting
     replayBadge: Replayed fixture
@@ -177,6 +201,7 @@ a2uiDemo:
       tooMany: The app asks for more ports, settings or volumes than this demo allows.
       secretMissing: 'Fill in the secret "{detail}" before reviewing.'
   investigate:
+    views: 'Views for {kind} {name}'
     ask: 'Or ask anything about this {kind}'
     askPlaceholder: 'For example: what is {name} made of?'
     pinned: 'Pinned to {kind} {name}'

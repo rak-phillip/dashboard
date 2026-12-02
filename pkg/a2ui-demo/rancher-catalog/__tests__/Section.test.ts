@@ -29,12 +29,16 @@ describe('dashboard Section', () => {
   });
 
   it.each([
-    ['primary', 'primary'],
+    ['primary', 'secondary'],
     ['secondary', 'secondary'],
     ['loud', 'secondary'],
     [undefined, 'secondary'],
-  ])('maps type %p to %p', (type, expected) => {
+  ])('with a title maps type %p to %p', (type, expected) => {
     expect(section({ title: 'x', type }).props('type')).toBe(expected);
+  });
+
+  it('keeps an untitled primary section flush with the page', () => {
+    expect(section({ type: 'primary' }).props('type')).toBe('primary');
   });
 
   it.each([

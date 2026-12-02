@@ -290,6 +290,13 @@ function validate(body) {
   if (!capabilities || typeof capabilities !== 'object') {
     return 'capabilities are required';
   }
+  if (body.compose !== undefined && body.compose !== null) {
+    const { location, kind } = body.compose ?? {};
+
+    if (!Object.hasOwn(COMPOSE_LOCATIONS, location) || !COMPOSE_KINDS.includes(kind)) {
+      return 'compose must name a known location and a workload kind';
+    }
+  }
   if (body.extensions !== undefined) {
     const { resources, actions } = body.extensions ?? {};
 
@@ -308,6 +315,30 @@ function validate(body) {
   }
 
   return undefined;
+}
+
+const COMPOSE_KINDS = ['Deployment', 'StatefulSet', 'DaemonSet'];
+const COMPOSE_LOCATIONS = { workloadTab: 'a tab on the detail page of every {kind}' };
+
+/** Authoring mode: the user is building a view for a Dashboard location, not asking for a diagnosis. */
+function composePrompt(compose) {
+  if (!compose) {
+    return '';
+  }
+
+  const where = COMPOSE_LOCATIONS[compose.location].replace('{kind}', compose.kind);
+
+  return [
+    '',
+    '',
+    '## Authoring mode (this overrides the troubleshooting guidance above)',
+    `The user is composing a view that Dashboard will show as ${ where }, for every ${ compose.kind } in the cluster, with no model call when it renders. They are not asking for a diagnosis.`,
+    `- Build one surface with createSurface. It renders with /context = {"kind", "type", "name", "namespace", "podSelector"} for whichever ${ compose.kind } is open. Bind everything resource-specific to /context: ResourceSummary kind/name/namespace, Query namespace and labelSelector (/context/podSelector), ResourceMap and UsageSparkline namespace and name. The user's namespace below is only the sample's.`,
+    '- Use live components so the view stays current: ResourceSummary, Query with a DataTable template over its rows, ResourceList, ResourceMap, UsageSparkline and VolumeUsage. Never put names, counts, statuses or findings from the sample anywhere, in components or the data model; Dashboard rejects a template that names the sample.',
+    '- You may call read-only tools on the sample to see what such a resource typically has, but the view describes what to look at, not what you found.',
+    '- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic. Title the top Section with the view\'s name.',
+    '- After rendering, reply in one or two sentences saying what the view shows. When the user asks for a change, redraw the whole surface with createSurface.',
+  ].join('\n');
 }
 
 /** Resources and write actions that Rancher extensions registered in the user's Dashboard. */
@@ -339,7 +370,7 @@ async function step(body) {
     { type: 'text', text: SYSTEM_PROMPT },
     {
       type:          'text',
-      text:          `Client capabilities (the only catalogs you may use):\n${ JSON.stringify(body.capabilities) }\n\nThe user's namespace: ${ body.namespace }${ extensionPrompt(body.extensions) }`,
+      text:          `Client capabilities (the only catalogs you may use):\n${ JSON.stringify(body.capabilities) }\n\nThe user's namespace: ${ body.namespace }${ extensionPrompt(body.extensions) }${ composePrompt(body.compose) }`,
       cache_control: { type: 'ephemeral' },
     },
   ];
