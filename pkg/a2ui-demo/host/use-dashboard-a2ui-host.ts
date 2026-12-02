@@ -18,7 +18,7 @@ import { createResourceListResolver } from './resource-list';
 import { createUsageResolver } from './usage-metrics';
 import { createVolumeResolver } from './volume-usage';
 import { createResourceMapResolver } from './resource-map';
-import { createSavedViews } from './saved-views';
+import { browserDrafts, createSavedViews } from './saved-views';
 import {
   a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension, type A2uiCreate, type A2uiFieldChange, type A2uiLookup
 } from './extensions';
@@ -643,7 +643,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   return {
     // Extensions' catalogs join the core ones (a collect hook); extensions register at load time.
     catalogs:   [rancherVueCatalog, dashboardVueCatalog, ...a2uiRegistry().catalogs.map((c) => c.catalog)],
-    views:      createSavedViews(client),
+    views:      createSavedViews(client, browserDrafts(() => store.getters['auth/principalId'])),
     child:      { view: childView, close: closeChildView },
     onAction,
     rollout,

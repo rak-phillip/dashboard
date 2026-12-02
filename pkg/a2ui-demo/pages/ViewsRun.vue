@@ -14,7 +14,7 @@ import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import {
   A2uiHostDialogs, A2uiRolloutCard, DEMO_INGRESS_DOMAIN, SAVED_VIEW_ROUTE, syncSavedViewsNav, useDashboardA2uiHost
 } from '../host';
-import type { SavedView } from '../host/saved-views';
+import { savedViewsVersion, type SavedView } from '../host/saved-views';
 import SavedViewSurface from './SavedViewSurface.vue';
 import type { ViewContext } from '../host/view-context';
 
@@ -64,6 +64,9 @@ async function refresh() {
     loading.value = false;
   }
 }
+
+// Saving, publishing or discarding anywhere on the page lists the views again.
+watch(savedViewsVersion, () => refresh());
 
 async function remove(view: SavedView) {
   try {
@@ -159,7 +162,7 @@ onMounted(refresh);
         v-for="(view, index) in views"
         :key="view.id"
         :name="view.id"
-        :label="view.title"
+        :label="view.draft ? t('a2uiDemo.views.draftTab', { title: view.title }, true) : view.title"
         :weight="views.length - index"
       >
         <SavedViewSurface

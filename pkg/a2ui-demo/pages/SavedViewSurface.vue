@@ -30,6 +30,22 @@ const props = defineProps<{
 const needsResource = computed(() => !!props.view.pins?.template && !props.context);
 const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: SavedView] }>();
 
+// A draft is only in its author's browser; publishing saves it where it's pinned for everyone.
+const publishing = ref(false);
+const publishError = ref<string>();
+
+async function publish() {
+  publishing.value = true;
+  publishError.value = undefined;
+  try {
+    emit('saved', await props.host.views.publish(props.view));
+  } catch (e) {
+    publishError.value = (e as { message?: string })?.message ?? String(e);
+  } finally {
+    publishing.value = false;
+  }
+}
+
 const store = useStore();
 const { t } = useI18n(store);
 const client = createClusterClient(store);
@@ -133,7 +149,20 @@ applyViewContext(session, props.context);
         </p>
       </div>
       <div class="view-actions">
-        <A2uiWatchToggle :view="view" />
+        <A2uiWatchToggle
+          v-if="!view.draft"
+          :view="view"
+        />
+        <RcButton
+          v-if="view.draft"
+          variant="primary"
+          size="small"
+          :disabled="busy || publishing"
+          data-testid="a2ui-view-publish"
+          @click="publish"
+        >
+          {{ t(publishing ? 'a2uiDemo.views.publishing' : 'a2uiDemo.views.publish') }}
+        </RcButton>
         <RcButton
           v-if="interacted"
           variant="secondary"
@@ -161,7 +190,7 @@ applyViewContext(session, props.context);
           data-testid="a2ui-view-delete"
           @click="emit('remove')"
         >
-          {{ t('a2uiDemo.views.delete') }}
+          {{ t(view.draft ? 'a2uiDemo.views.discardDraft' : 'a2uiDemo.views.delete') }}
         </RcButton>
       </div>
     </div>
@@ -233,6 +262,11 @@ applyViewContext(session, props.context);
         color="info"
         :label="t('a2uiDemo.views.templateNeedsResource', { type: view.pins.template?.type ?? '' }, true)"
         data-testid="a2ui-view-template-needs-resource"
+      />
+      <Banner
+        v-if="publishError"
+        color="error"
+        :label="t('a2uiDemo.views.publishFailed', { detail: publishError }, true)"
       />
       <A2uiChildViewFrame
         v-else

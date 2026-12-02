@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
 import { RcSection } from '@components/RcSection';
 import { Banner } from '@components/Banner';
+import { BadgeState } from '@components/BadgeState';
+import { RcButton } from '@components/RcButton';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { applyRenderBatch } from '../live/render-batch';
@@ -37,6 +39,22 @@ const session = useA2uiSession({
 applyRenderBatch(session, props.view.messages);
 applyViewContext(session, props.context);
 
+// A draft is drawn only for its author; publishing makes it a ConfigMap others can see.
+const publishing = ref(false);
+const publishError = ref<string>();
+
+async function publish() {
+  publishing.value = true;
+  publishError.value = undefined;
+  try {
+    await props.host.views.publish(props.view);
+  } catch (e) {
+    publishError.value = (e as { message?: string })?.message ?? String(e);
+  } finally {
+    publishing.value = false;
+  }
+}
+
 // A template opened on its own page needs to know which resource it was open for.
 const openRoute = computed(() => ({
   name:   SAVED_VIEW_ROUTE,
@@ -56,8 +74,34 @@ const openRoute = computed(() => ({
     <header class="pinned-header">
       <strong>{{ view.title }}</strong>
       <span class="pinned-meta">{{ t('a2uiDemo.views.pinnedMeta', { createdAt: new Date(view.createdAt).toLocaleString() }, true) }}</span>
+      <BadgeState
+        v-if="view.draft"
+        color="bg-info"
+        :label="t('a2uiDemo.views.draftBadge')"
+        data-testid="a2ui-pinned-draft"
+      />
+      <template v-if="view.draft">
+        <RcButton
+          size="small"
+          variant="primary"
+          :disabled="publishing"
+          data-testid="a2ui-pinned-publish"
+          @click="publish"
+        >
+          {{ t(publishing ? 'a2uiDemo.views.publishing' : 'a2uiDemo.views.publish') }}
+        </RcButton>
+        <RcButton
+          size="small"
+          variant="secondary"
+          :disabled="publishing"
+          data-testid="a2ui-pinned-discard"
+          @click="host.views.remove(view)"
+        >
+          {{ t('a2uiDemo.views.discardDraft') }}
+        </RcButton>
+      </template>
       <A2uiWatchToggle
-        v-if="!context"
+        v-if="!context && !view.draft"
         :view="view"
       />
       <router-link
@@ -67,6 +111,11 @@ const openRoute = computed(() => ({
         {{ t('a2uiDemo.views.openFull') }}
       </router-link>
     </header>
+    <Banner
+      v-if="publishError"
+      color="error"
+      :label="t('a2uiDemo.views.publishFailed', { detail: publishError }, true)"
+    />
     <Banner
       v-if="agentAction"
       color="info"

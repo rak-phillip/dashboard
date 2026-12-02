@@ -203,7 +203,16 @@ a2uiDemo:
     pageTitle: Saved views
     save: Save view
     saveTitle: Save this view
-    saveNotice: 'Saves the layout and the resources it shows as a ConfigMap in {namespace}. Anyone who can read ConfigMaps there can open it; live parts show the cluster as it is when the view is opened, and text the agent wrote stays as written.'
+    saveNotice: 'A draft is kept in this browser and only you see it, where it''s pinned and on the Views page. Publish saves it as a ConfigMap in {namespace}, where anyone who can read ConfigMaps can open it. Live parts show the cluster as it is when the view is opened; text the agent wrote stays as written.'
+    saveDraft: Save draft
+    publishNow: Publish now
+    savedDraft: 'Saved "{title}" as a draft. Only you see it until you publish it.'
+    draftBadge: Draft · only you
+    draftTab: '{title} (draft)'
+    publish: Publish
+    publishing: Publishing…
+    discardDraft: Discard draft
+    publishFailed: 'Could not publish ({detail}).'
     name: Name
     saved: 'Saved "{title}" in {namespace}.'
     saveFailed: 'Could not save the view: {detail}'

@@ -21,7 +21,8 @@ export function syncSavedViewsNav(store: Store<any>, listed: readonly SavedView[
   }
 
   // A template needs a resource to render for, so it lives on resource tabs, never in the nav.
-  const views = listed.filter((v) => !v.pins?.template);
+  // A draft is private to its author's browser, so it isn't a shared nav entry either.
+  const views = listed.filter((v) => !v.pins?.template && !v.draft);
   const desired = new Set(views.map((v) => `${ NAV_PREFIX }${ v.namespace }/${ v.id }`));
   // Only entries from the namespace just listed can be stale; other namespaces' views stay.
   const prunable = (name: string) => name.startsWith(namespace ? `${ NAV_PREFIX }${ namespace }/` : NAV_PREFIX) && !desired.has(name);

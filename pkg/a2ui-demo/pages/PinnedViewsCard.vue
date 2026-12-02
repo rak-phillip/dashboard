@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue';
+import { onMounted, ref, shallowRef, watch } from 'vue';
 import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import { DEMO_INGRESS_DOMAIN, useDashboardA2uiHost, A2uiHostDialogs, A2uiRolloutCard } from '../host';
-import { CLUSTER_VIEWS_NAMESPACE, type SavedView } from '../host/saved-views';
+import { CLUSTER_VIEWS_NAMESPACE, savedViewsVersion, type SavedView } from '../host/saved-views';
 import PinnedView from './PinnedView.vue';
 
 // The cluster dashboard card: every view pinned there, drawn live without a model call.
@@ -13,7 +13,7 @@ const views = shallowRef<SavedView[]>([]);
 const loaded = ref(false);
 const error = ref<string>();
 
-onMounted(async() => {
+async function load() {
   try {
     views.value = await host.views.listPinnedToClusterDashboard();
   } catch (e) {
@@ -21,7 +21,10 @@ onMounted(async() => {
   } finally {
     loaded.value = true;
   }
-});
+}
+
+onMounted(load);
+watch(savedViewsVersion, load);
 </script>
 
 <template>

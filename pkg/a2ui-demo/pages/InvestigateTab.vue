@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue';
+import {
+  computed, onMounted, ref, shallowRef, watch
+} from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { RcSection } from '@components/RcSection';
@@ -12,7 +14,7 @@ import {
 } from '../host';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
-import type { SavedView } from '../host/saved-views';
+import { savedViewsVersion, type SavedView } from '../host/saved-views';
 import PinnedView from './PinnedView.vue';
 
 // An "Investigate" tab on workload detail pages: the agent's diagnosis renders where the user
@@ -47,7 +49,7 @@ const resourceRef = computed(() => (props.resource?.type && name.value ? {
   kind: kind.value, type: props.resource.type, name: name.value
 } : undefined));
 
-onMounted(async() => {
+async function loadViews() {
   if (resourceRef.value && namespace.value) {
     try {
       const [forThis, forKind] = await Promise.all([
@@ -61,7 +63,11 @@ onMounted(async() => {
       // Pinned views are a convenience; the tab still diagnoses without them.
     }
   }
-});
+}
+
+onMounted(loadViews);
+// A view saved, published or discarded on this page shows up, or goes, without a reload.
+watch(savedViewsVersion, loadViews);
 const followUp = ref('');
 
 function diagnose() {

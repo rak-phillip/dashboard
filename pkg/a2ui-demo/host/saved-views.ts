@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { CREATED_BY_LABEL } from '../live/create-plan';
 import type { ClusterClient } from './cluster-client';
 
@@ -50,6 +51,8 @@ export interface SavedView {
   source: string;
   messages: unknown[];
   pins: ViewPins;
+  /** Only in the author's browser until it's published. */
+  draft?: boolean;
 }
 
 export interface NewView {
@@ -89,6 +92,86 @@ export function viewFromConfigMap(map: Record<string, any>): SavedView | undefin
   }
 }
 
+/** Where drafts are kept: private to their author, unlike a ConfigMap. */
+export interface DraftStore {
+  read(): SavedView[];
+  write(drafts: SavedView[]): void;
+}
+
+const DRAFTS_KEY = 'a2ui-demo.drafts.v2';
+
+/**
+ * Drafts in this browser, one list per Rancher user: browser storage is shared by everyone who
+ * signs in with the same browser profile, so the key carries the user's principal (gap log A71).
+ * With no signed-in user there are no drafts, and saving one is refused.
+ */
+export function browserDrafts(owner: () => string | undefined, storage: Storage | undefined = globalThis.localStorage): DraftStore {
+  const key = () => {
+    const principal = owner();
+
+    return principal ? `${ DRAFTS_KEY }:${ principal }` : undefined;
+  };
+
+  // v1 kept one list for everyone using this browser; it's dropped rather than handed to whoever reads first.
+  storage?.removeItem('a2ui-demo.drafts.v1');
+
+  return {
+    read() {
+      const k = key();
+
+      if (!k) {
+        return [];
+      }
+      try {
+        const stored = JSON.parse(storage?.getItem(k) ?? '[]');
+
+        return Array.isArray(stored) ? stored.filter((d) => d && typeof d.id === 'string' && Array.isArray(d.messages)).map((d) => ({ ...d, draft: true })) : [];
+      } catch {
+        return [];
+      }
+    },
+    write(drafts) {
+      const k = key();
+
+      if (!k) {
+        throw new Error('sign in to keep drafts');
+      }
+      storage?.setItem(k, JSON.stringify(drafts));
+    },
+  };
+}
+
+/** Bumped on every save, draft, publish and delete, so pages listing views can reload. */
+export const savedViewsVersion = ref(0);
+
+/** The storage namespace and labels a view gets for its pins, published or not. */
+function placementOf(view: NewView): { namespace: string; labels: Record<string, string>; pins: ViewPins } {
+  const pins = view.pins ?? {};
+  const shared = !!(pins.clusterDashboard || pins.template);
+  const labels: Record<string, string> = { [VIEW_LABEL]: 'true', [CREATED_BY_LABEL]: 'a2ui-demo' };
+
+  if (pins.resource && (pins.clusterDashboard || !LABEL_VALUE.test(pins.resource.type) || !LABEL_VALUE.test(pins.resource.name))) {
+    throw new Error('a view pinned to a resource must stay in that resource\'s namespace and name a valid resource');
+  }
+  if (pins.template && (pins.clusterDashboard || pins.resource || !LABEL_VALUE.test(pins.template.type))) {
+    throw new Error('a template stands alone and must name a valid resource type');
+  }
+  if (pins.clusterDashboard) {
+    labels[PIN_LABELS.clusterDashboard] = 'true';
+  }
+  if (pins.resource) {
+    labels[PIN_LABELS.resourceType] = pins.resource.type;
+    labels[PIN_LABELS.resourceName] = pins.resource.name;
+  }
+  if (pins.template) {
+    labels[PIN_LABELS.templateType] = pins.template.type;
+  }
+
+  return {
+    namespace: shared ? CLUSTER_VIEWS_NAMESPACE : view.namespace, labels, pins
+  };
+}
+
 const isNotFound = (e: unknown) => (e as { _status?: number; status?: number })?._status === 404 || (e as { status?: number })?.status === 404;
 
 /**
@@ -96,7 +179,31 @@ const isNotFound = (e: unknown) => (e as { _status?: number; status?: number })?
  * share or delete them. Unpinned and resource-pinned views live in the namespace they're about;
  * views pinned to the cluster dashboard live in CLUSTER_VIEWS_NAMESPACE.
  */
-export function createSavedViews(client: ClusterClient) {
+const NO_DRAFTS: DraftStore = {
+  read:  () => [],
+  write: () => {
+    throw new Error('drafts are not available here');
+  },
+};
+
+export function createSavedViews(client: ClusterClient, drafts: DraftStore = NO_DRAFTS) {
+  const changed = () => {
+    savedViewsVersion.value++;
+  };
+
+  // The author's drafts that would land in this namespace with these labels once published.
+  function draftsIn(namespace: string, wanted: Record<string, string>): SavedView[] {
+    return drafts.read().filter((d) => {
+      try {
+        const placed = placementOf({ ...d, namespace: d.aboutNamespace });
+
+        return placed.namespace === namespace && Object.entries(wanted).every(([key, value]) => placed.labels[key] === value);
+      } catch {
+        return false;
+      }
+    });
+  }
+
   async function ensureNamespace(name: string) {
     try {
       await client.get('namespace', encodeURIComponent(name));
@@ -120,24 +227,22 @@ export function createSavedViews(client: ClusterClient) {
       res = await client.get('configmap', `${ encodeURIComponent(namespace) }?${ query }`);
     } catch (e) {
       if (isNotFound(e)) {
-        return [];
+        return draftsIn(namespace, wanted);
       }
       throw e;
     }
 
     const maps: Record<string, any>[] = res?.data ?? [];
 
-    return maps
+    return [...draftsIn(namespace, wanted), ...maps
       .filter((map) => map?.metadata?.namespace === namespace && Object.entries(wanted).every(([key, value]) => map?.metadata?.labels?.[key] === value))
       .flatMap((map) => viewFromConfigMap(map) ?? [])
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))];
   }
 
-  return {
+  const views = {
     async save(view: NewView): Promise<SavedView> {
-      const pins = view.pins ?? {};
-      const shared = !!(pins.clusterDashboard || pins.template);
-      const namespace = shared ? CLUSTER_VIEWS_NAMESPACE : view.namespace;
+      const { namespace, labels, pins } = placementOf(view);
       const createdAt = new Date().toISOString();
       const body = JSON.stringify({
         title: view.title, prompt: view.prompt, createdAt, source: view.source, aboutNamespace: view.namespace, messages: view.messages
@@ -146,27 +251,8 @@ export function createSavedViews(client: ClusterClient) {
       if (body.length > MAX_VIEW_BYTES) {
         throw new Error(`view is ${ Math.round(body.length / 1024) } KB, over the ${ MAX_VIEW_BYTES / 1024 } KB limit`);
       }
-      if (pins.resource && (pins.clusterDashboard || !LABEL_VALUE.test(pins.resource.type) || !LABEL_VALUE.test(pins.resource.name))) {
-        throw new Error('a view pinned to a resource must stay in that resource\'s namespace and name a valid resource');
-      }
-      if (pins.template && (pins.clusterDashboard || pins.resource || !LABEL_VALUE.test(pins.template.type))) {
-        throw new Error('a template stands alone and must name a valid resource type');
-      }
-      if (shared) {
+      if (namespace === CLUSTER_VIEWS_NAMESPACE) {
         await ensureNamespace(CLUSTER_VIEWS_NAMESPACE);
-      }
-
-      const labels: Record<string, string> = { [VIEW_LABEL]: 'true', [CREATED_BY_LABEL]: 'a2ui-demo' };
-
-      if (pins.clusterDashboard) {
-        labels[PIN_LABELS.clusterDashboard] = 'true';
-      }
-      if (pins.resource) {
-        labels[PIN_LABELS.resourceType] = pins.resource.type;
-        labels[PIN_LABELS.resourceName] = pins.resource.name;
-      }
-      if (pins.template) {
-        labels[PIN_LABELS.templateType] = pins.template.type;
       }
 
       const created = await client.post('configmap', {
@@ -178,9 +264,48 @@ export function createSavedViews(client: ClusterClient) {
         data: { [VIEW_KEY]: body },
       }, { dryRun: false });
 
+      changed();
+
       return {
         id: created?.metadata?.name, namespace, aboutNamespace: view.namespace, title: view.title, prompt: view.prompt, createdAt, source: view.source, messages: view.messages, pins
       };
+    },
+
+    /** Keeps the view in this browser only, where it's drawn for its author until it's published. */
+    saveDraft(view: NewView): SavedView {
+      const { namespace, pins } = placementOf(view);
+      const draft: SavedView = {
+        id:             `draft-${ Date.now().toString(36) }${ Math.random().toString(36).slice(2, 6) }`,
+        namespace,
+        aboutNamespace: view.namespace,
+        title:          view.title,
+        prompt:         view.prompt,
+        createdAt:      new Date().toISOString(),
+        source:         view.source,
+        messages:       view.messages,
+        pins,
+        draft:          true,
+      };
+
+      if (JSON.stringify(draft).length > MAX_VIEW_BYTES) {
+        throw new Error(`view is over the ${ MAX_VIEW_BYTES / 1024 } KB limit`);
+      }
+      drafts.write([draft, ...drafts.read()]);
+      changed();
+
+      return draft;
+    },
+
+    /** Saves a draft as a ConfigMap where it's pinned, so everyone with access sees it, then drops the draft. */
+    async publish(draft: SavedView): Promise<SavedView> {
+      const published = await views.save({
+        namespace: draft.aboutNamespace, title: draft.title, prompt: draft.prompt, source: draft.source, messages: draft.messages, pins: draft.pins
+      });
+
+      drafts.write(drafts.read().filter((d) => d.id !== draft.id));
+      changed();
+
+      return published;
     },
 
     list: (namespace: string) => list(namespace),
@@ -194,10 +319,17 @@ export function createSavedViews(client: ClusterClient) {
     /** Views pinned to one resource, shown on its Investigate tab. */
     listPinnedTo: (namespace: string, resource: { type: string; name: string }) => list(namespace, { [PIN_LABELS.resourceType]: resource.type, [PIN_LABELS.resourceName]: resource.name }),
 
-    remove(view: Pick<SavedView, 'id' | 'namespace'>) {
-      return client.delete('configmap', `${ encodeURIComponent(view.namespace) }/${ encodeURIComponent(view.id) }`);
+    async remove(view: Pick<SavedView, 'id' | 'namespace' | 'draft'>) {
+      if (view.draft) {
+        drafts.write(drafts.read().filter((d) => d.id !== view.id));
+      } else {
+        await client.delete('configmap', `${ encodeURIComponent(view.namespace) }/${ encodeURIComponent(view.id) }`);
+      }
+      changed();
     },
   };
+
+  return views;
 }
 
 export type SavedViews = ReturnType<typeof createSavedViews>;

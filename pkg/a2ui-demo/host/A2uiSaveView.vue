@@ -34,6 +34,7 @@ const title = ref('');
 const saving = ref(false);
 const error = ref<string>();
 const saved = ref<string>();
+const savedAsDraft = ref(false);
 const pinClusterDashboard = ref(false);
 const pinResource = ref(false);
 const asTemplate = ref(false);
@@ -71,14 +72,15 @@ function start() {
   open.value = true;
 }
 
-async function save() {
+// Private first: a draft is kept in this browser until its author publishes it.
+async function save(publish = false) {
   if (!props.namespace || !title.value.trim() || saving.value) {
     return;
   }
   saving.value = true;
   error.value = undefined;
   try {
-    const view = await props.host.views.save({
+    const input = {
       namespace: props.namespace,
       title:     title.value.trim(),
       prompt:    props.prompt,
@@ -89,12 +91,16 @@ async function save() {
         resource:         pinResource.value && props.resource ? { type: props.resource.type, name: props.resource.name } : undefined,
         template:         asTemplate.value && props.template ? { type: props.template.type } : undefined,
       },
-    });
+    };
+    const view = publish ? await props.host.views.save(input) : props.host.views.saveDraft(input);
 
     saved.value = view.title;
+    savedAsDraft.value = !!view.draft;
     open.value = false;
     emit('saved', view);
-    refreshSavedViewsNav(store, props.host.views, view.namespace);
+    if (!view.draft) {
+      refreshSavedViewsNav(store, props.host.views, view.namespace);
+    }
   } catch (e) {
     error.value = (e as { message?: string })?.message ?? String(e);
   } finally {
@@ -118,7 +124,7 @@ async function save() {
       v-if="saved"
       class="saved"
       role="status"
-    >{{ t('a2uiDemo.views.saved', { title: saved, namespace: storedIn }, true) }}</span>
+    >{{ savedAsDraft ? t('a2uiDemo.views.savedDraft', { title: saved }, true) : t('a2uiDemo.views.saved', { title: saved, namespace: storedIn }, true) }}</span>
     <RcModal
       :show="open"
       :title="t('a2uiDemo.views.saveTitle')"
@@ -175,12 +181,20 @@ async function save() {
           {{ t('a2uiDemo.review.cancel') }}
         </RcButton>
         <RcButton
+          variant="secondary"
+          :disabled="saving || !title.trim()"
+          data-testid="a2ui-save-view-publish"
+          @click="save(true)"
+        >
+          {{ t('a2uiDemo.views.publishNow') }}
+        </RcButton>
+        <RcButton
           variant="primary"
           :disabled="saving || !title.trim()"
           data-testid="a2ui-save-view-confirm"
-          @click="save"
+          @click="save()"
         >
-          {{ t('a2uiDemo.views.save') }}
+          {{ t('a2uiDemo.views.saveDraft') }}
         </RcButton>
       </template>
     </RcModal>
