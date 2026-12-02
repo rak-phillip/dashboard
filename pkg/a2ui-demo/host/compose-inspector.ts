@@ -555,7 +555,7 @@ export const PALETTE: PaletteItem[] = [
     where: 'resource',
     build: () => [
       dash({
-        id: 'volumes', component: 'Section', title: 'Volumes', type: 'secondary', children: ['volumesQuery', 'volumesList']
+        id: 'volumes', component: 'Section', title: 'Volumes', type: 'secondary', children: ['volumesQuery', 'volumesList', 'volumesEmpty']
       }),
       dash({
         id: 'volumesQuery', component: 'Query', kind: 'PersistentVolumeClaim', namespace: ctx('namespace'), relatedKind: ctx('kind'), relatedName: ctx('name'), rows: { '@path': '/data/volumesQuery' }
@@ -563,6 +563,9 @@ export const PALETTE: PaletteItem[] = [
       {
         id: 'volumesList', component: 'List', children: { componentId: 'volumeMeter', path: '/data/volumesQuery' }
       },
+      dash({
+        id: 'volumesEmpty', component: 'EmptyState', rows: { '@path': '/data/volumesQuery' }, text: 'No PersistentVolumeClaims: this workload keeps no data across restarts.'
+      }),
       dash({
         id: 'volumeMeter', component: 'VolumeUsage', namespace: { '@path': 'namespace' }, claim: { '@path': 'name' }, title: { '@path': 'name' }
       }),
@@ -643,8 +646,13 @@ export function instantiatePaletteItem(item: PaletteItem, scope: PaletteScope, m
 
       out.children = { componentId: rename(comp.children.componentId), path: `/data/${ renamed.get(source) ?? source }` };
     }
-    if (comp.rows?.['@path']) {
+    if (comp.component === 'Query' && comp.rows?.['@path']) {
       out.rows = { '@path': `/data/${ out.id }` };
+    } else if (typeof comp.rows?.['@path'] === 'string') {
+      // An EmptyState watches its Query's rows, under the Query's new id.
+      const source = comp.rows['@path'].replace('/data/', '');
+
+      out.rows = { '@path': `/data/${ renamed.get(source) ?? source }` };
     }
 
     return out;

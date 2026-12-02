@@ -369,6 +369,28 @@
         "kind",
         "rows"
       ]
+    },
+    "EmptyState": {
+      "type": "object",
+      "description": "What a template over a list shows when the list has no items. A List, Row or Column ChildList template renders nothing for an empty list, so put an EmptyState next to it, bound to the same data path, with a short text that says what is absent and why it matters (for example \"No PersistentVolumeClaims: this workload keeps no data across restarts\"). It shows a loading line until the list is written (by a Query, for example), the text when the list is empty, and nothing once the list has items. DataTable has its own emptyText, so it doesn't need one.",
+      "properties": {
+        "rows": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "The list the template reads: always a binding to the same path, for example {\"@path\": \"/data/claims\"}."
+        },
+        "text": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "What to say when the list is empty."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "rows",
+        "text"
+      ]
     }
   }
 }

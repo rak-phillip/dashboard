@@ -16,6 +16,7 @@ import UsageSparkline from './UsageSparkline.vue';
 import VolumeUsage from './VolumeUsage.vue';
 import ResourceMap from './ResourceMap.vue';
 import Query from './Query.vue';
+import EmptyState from './EmptyState.vue';
 import TextField from './TextField.vue';
 import Tabs from './Tabs.vue';
 import dashboardCatalogDocument from './dashboard-catalog.json';
@@ -45,7 +46,7 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
 export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, {
-  ResourceSummary, ResourceList, CodeBlock, Section, SecretField, DataTable, TableRow, UsageSparkline, VolumeUsage, ResourceMap, Query
+  ResourceSummary, ResourceList, CodeBlock, Section, SecretField, DataTable, TableRow, UsageSparkline, VolumeUsage, ResourceMap, Query, EmptyState
 });
 
 export {

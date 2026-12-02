@@ -180,4 +180,13 @@ describe('palette', () => {
 
     expect(validateEditedMessages(insertComponents(view(), added, { parentId: 'root', index: 0 }), CATALOGS)).toStrictEqual([]);
   });
+
+  it('points a renamed empty state at its renamed query', () => {
+    const meters = PALETTE.find((i) => i.key === 'volumeMeters') as (typeof PALETTE)[number];
+    const once = insertComponents(view(), instantiatePaletteItem(meters, resourceScope, view()), { parentId: 'root', index: 0 });
+    const byId = Object.fromEntries(instantiatePaletteItem(meters, resourceScope, once).map((c) => [c.id, c]));
+
+    expect(byId.volumesEmpty2?.rows).toStrictEqual({ '@path': '/data/volumesQuery2' });
+  });
 });
+

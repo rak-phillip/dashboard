@@ -95,7 +95,7 @@ export function projectRow(kind: string, resource: Json, now = Date.now()): Quer
     const keys = [...Object.keys(resource.data ?? {}), ...Object.keys(resource.binaryData ?? {})];
 
     return {
-      ...base, unhealthy: false, health: 'Healthy', keys: keys.length, keyNames: keys.slice(0, 10).join(', ')
+      ...base, unhealthy: false, health: 'Healthy', status: 'Present', keys: keys.length, keyNames: keys.slice(0, 10).join(', ')
     };
   }
   if (kind === 'Ingress') {

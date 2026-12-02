@@ -114,6 +114,10 @@ describe('projectRow for storage and config', () => {
       keys: 2, keyNames: 'ND_LOGLEVEL, ND_PORT', leaks: false
     });
   });
+
+  it('says a ConfigMap that exists is present', () => {
+    expect(projectRow('ConfigMap', configMap, NOW).status).toBe('Present');
+  });
 });
 
 describe('related queries', () => {

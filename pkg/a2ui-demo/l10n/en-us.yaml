@@ -79,6 +79,9 @@ a2uiDemo:
       volumeMeters: Volume meters
       unhealthyWorkloads: Unhealthy workloads
       unhealthyPods: Unhealthy pods table
+  emptyState:
+    loading: Loading…
+    default: Nothing to show.
   query:
     unavailable: Live queries aren't available in this view.
     failed: 'This live list could not be refreshed ({detail}).'
