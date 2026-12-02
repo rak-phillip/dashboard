@@ -186,6 +186,7 @@ a2uiDemo:
     diagnose: Diagnose
     prompt: 'Why isn''t {kind} {name} in {namespace} healthy? Diagnose it, and offer a fix if Dashboard can make it. If it is healthy, say so and show its current state.'
   views:
+    templateNeedsResource: 'This is a template for every {type}. It renders for one resource at a time, so open it from that resource''s Investigate tab.'
     pinLegend: Also show it
     pinClusterDashboard: 'On the cluster dashboard (stored in {namespace}, visible to everyone who can read ConfigMaps there)'
     pinResource: 'On the Investigate tab of {kind} {name}'

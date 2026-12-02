@@ -13,13 +13,21 @@ import { useLiveDiagnosis } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import { A2uiChildViewFrame, A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
 import type { SavedView } from '../host/saved-views';
+import { applyViewContext, type ViewContext } from '../host/view-context';
 import { describeForModel } from '../host/extensions';
 
 // Draws one saved view immediately with no model call. Live components show the cluster now;
 // write-gate buttons run in the browser; agent actions and follow-ups continue live from here.
 const RELAY_URL = '/a2ui-relay/diagnose/step';
 
-const props = defineProps<{ view: SavedView; host: DashboardA2uiHost }>();
+const props = defineProps<{
+  view: SavedView;
+  host: DashboardA2uiHost;
+  /** The resource a template is shown for; without one a template can't render. */
+  context?: ViewContext;
+}>();
+
+const needsResource = computed(() => !!props.view.pins?.template && !props.context);
 const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: SavedView] }>();
 
 const store = useStore();
@@ -35,6 +43,8 @@ const lastPrompt = ref(props.view.prompt);
 
 function render(messages: unknown[]) {
   const errors = applyRenderBatch(session, messages);
+
+  applyViewContext(session, props.context);
 
   if (!errors.length) {
     const redraws = messages.some((m) => !!(m as { createSurface?: unknown })?.createSurface);
@@ -110,6 +120,7 @@ async function askFollowUp() {
 }
 
 applyRenderBatch(session, props.view.messages);
+applyViewContext(session, props.context);
 </script>
 
 <template>
@@ -217,7 +228,16 @@ applyRenderBatch(session, props.view.messages);
         source="demo page"
         @saved="emit('saved', $event)"
       />
-      <A2uiChildViewFrame :host="host">
+      <Banner
+        v-if="needsResource"
+        color="info"
+        :label="t('a2uiDemo.views.templateNeedsResource', { type: view.pins.template?.type ?? '' }, true)"
+        data-testid="a2ui-view-template-needs-resource"
+      />
+      <A2uiChildViewFrame
+        v-else
+        :host="host"
+      >
         <RcSection
           type="primary"
           mode="no-header"

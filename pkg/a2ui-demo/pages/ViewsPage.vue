@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import ViewsRun from './ViewsRun.vue';
+import type { ViewContext } from '../host/view-context';
 
 const route = useRoute();
 const router = useRouter();
@@ -11,6 +12,15 @@ const { t } = useI18n(useStore());
 
 const routeNamespace = computed(() => (typeof route.params.namespace === 'string' ? route.params.namespace : undefined));
 const routeViewId = computed(() => (typeof route.params.viewId === 'string' ? route.params.viewId : undefined));
+// The resource a template was opened for (see PinnedView), as its /context.
+const routeContext = computed<ViewContext | undefined>(() => {
+  const q = route.query;
+  const text = (key: string) => (typeof q[key] === 'string' ? String(q[key]) : '');
+
+  return text('kind') && text('name') && text('namespace') ? {
+    kind: text('kind'), type: text('type'), name: text('name'), namespace: text('namespace'), podSelector: text('podSelector')
+  } : undefined;
+});
 
 function onRegenerate(request: { namespace: string; prompt: string }) {
   router.push({
@@ -34,6 +44,7 @@ function onRegenerate(request: { namespace: string; prompt: string }) {
     <ViewsRun
       :selected-namespace="routeNamespace"
       :selected-view-id="routeViewId"
+      :context="routeContext"
       @regenerate="onRegenerate"
     />
   </div>

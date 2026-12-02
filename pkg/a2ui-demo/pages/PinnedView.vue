@@ -37,11 +37,13 @@ const session = useA2uiSession({
 applyRenderBatch(session, props.view.messages);
 applyViewContext(session, props.context);
 
+// A template opened on its own page needs to know which resource it was open for.
 const openRoute = computed(() => ({
   name:   SAVED_VIEW_ROUTE,
   params: {
     cluster: store.getters['clusterId'], product: 'explorer', namespace: props.view.namespace, viewId: props.view.id
   },
+  query: props.context ? { ...props.context } : undefined,
 }));
 </script>
 

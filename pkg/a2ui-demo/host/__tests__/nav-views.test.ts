@@ -106,3 +106,34 @@ describe('syncSavedViewsNav', () => {
     expect(views.list).toHaveBeenCalledWith('a2ui-demo');
   });
 });
+
+describe('syncSavedViewsNav with templates and namespaces', () => {
+  const names = (store: ReturnType<typeof makeStore>) => store.state['type-map'].virtualTypes.explorer.map((v) => v.name);
+
+  it('leaves templates out of the navigation', () => {
+    const store = makeStore();
+    const template = { ...view('t1', 'What this app is made of', 'a2ui-views'), pins: { template: { type: 'apps.deployment' } } };
+
+    syncSavedViewsNav(store as any, [template, view('v1', 'Cluster health', 'a2ui-views')], 'a2ui-views');
+
+    expect(names(store)).toStrictEqual(['a2ui-views', 'a2ui-saved-view:a2ui-views/v1']);
+  });
+
+  it('keeps views from other namespaces when one namespace is synced', () => {
+    const store = makeStore();
+
+    syncSavedViewsNav(store as any, [view('v1', 'Shared', 'a2ui-views')], 'a2ui-views');
+    syncSavedViewsNav(store as any, [view('v2', 'Checkout')], 'a2ui-demo');
+
+    expect(names(store)).toStrictEqual(['a2ui-views', 'a2ui-saved-view:a2ui-views/v1', 'a2ui-saved-view:a2ui-demo/v2']);
+  });
+
+  it('still prunes stale views within the synced namespace', () => {
+    const store = makeStore();
+
+    syncSavedViewsNav(store as any, [view('v1', 'Old'), view('v2', 'Checkout')], 'a2ui-demo');
+    syncSavedViewsNav(store as any, [view('v2', 'Checkout')], 'a2ui-demo');
+
+    expect(names(store)).toStrictEqual(['a2ui-views', 'a2ui-saved-view:a2ui-demo/v2']);
+  });
+});

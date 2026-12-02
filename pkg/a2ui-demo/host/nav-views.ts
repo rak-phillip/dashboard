@@ -13,14 +13,18 @@ const NAV_PREFIX = 'a2ui-saved-view:';
  * mutation (logged in gap-log.md), so removals prune our own prefixed entries from type-map state
  * while additions go through the normal type-map/virtualType and type-map/basicType mutations.
  */
-export function syncSavedViewsNav(store: Store<any>, views: readonly SavedView[]) {
+export function syncSavedViewsNav(store: Store<any>, listed: readonly SavedView[], namespace?: string) {
   const typeMap = store.state?.['type-map'];
 
   if (!typeMap) {
     return;
   }
 
+  // A template needs a resource to render for, so it lives on resource tabs, never in the nav.
+  const views = listed.filter((v) => !v.pins?.template);
   const desired = new Set(views.map((v) => `${ NAV_PREFIX }${ v.namespace }/${ v.id }`));
+  // Only entries from the namespace just listed can be stale; other namespaces' views stay.
+  const prunable = (name: string) => name.startsWith(namespace ? `${ NAV_PREFIX }${ namespace }/` : NAV_PREFIX) && !desired.has(name);
 
   const virtuals: { name?: string }[] | undefined = typeMap.virtualTypes?.[EXPLORER];
 
@@ -28,7 +32,7 @@ export function syncSavedViewsNav(store: Store<any>, views: readonly SavedView[]
     for (let i = virtuals.length - 1; i >= 0; i--) {
       const name = virtuals[i]?.name;
 
-      if (typeof name === 'string' && name.startsWith(NAV_PREFIX) && !desired.has(name)) {
+      if (typeof name === 'string' && prunable(name)) {
         virtuals.splice(i, 1);
       }
     }
@@ -38,7 +42,7 @@ export function syncSavedViewsNav(store: Store<any>, views: readonly SavedView[]
 
   if (basics) {
     for (const key of Object.keys(basics)) {
-      if (key.startsWith(NAV_PREFIX) && !desired.has(key)) {
+      if (prunable(key)) {
         delete basics[key];
       }
     }
@@ -81,7 +85,7 @@ export async function refreshSavedViewsNav(store: Store<any>, views: SavedViews,
     return;
   }
   try {
-    syncSavedViewsNav(store, await views.list(ns));
+    syncSavedViewsNav(store, await views.list(ns), ns);
   } catch {
     // Side-nav sync is best-effort; the Views page itself surfaces list errors.
   }

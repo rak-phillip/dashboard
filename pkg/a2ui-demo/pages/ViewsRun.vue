@@ -16,11 +16,14 @@ import {
 } from '../host';
 import type { SavedView } from '../host/saved-views';
 import SavedViewSurface from './SavedViewSurface.vue';
+import type { ViewContext } from '../host/view-context';
 
 // Saved views in a namespace: open one without a model call, interact live on demand, regenerate or delete.
 const props = defineProps<{
   selectedNamespace?: string;
   selectedViewId?: string;
+  /** The resource a template was opened for, from the route. */
+  context?: ViewContext;
 }>();
 
 const emit = defineEmits<{ regenerate: [request: { namespace: string; prompt: string }] }>();
@@ -48,7 +51,7 @@ async function refresh() {
   error.value = undefined;
   try {
     views.value = await host.views.list(namespace.value.trim());
-    syncSavedViewsNav(store, views.value);
+    syncSavedViewsNav(store, views.value, namespace.value.trim());
 
     if (props.selectedViewId) {
       opened.value = views.value.find((v) => v.id === props.selectedViewId);
@@ -137,6 +140,7 @@ onMounted(refresh);
       :key="`${ opened.id }-${ viewRun }`"
       :view="opened"
       :host="host"
+      :context="context"
       @regenerate="opened.prompt && emit('regenerate', { namespace: opened.aboutNamespace, prompt: opened.prompt })"
       @remove="opened && remove(opened)"
       @reset="viewRun++"
