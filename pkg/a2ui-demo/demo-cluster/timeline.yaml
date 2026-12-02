@@ -1,0 +1,77 @@
+# Disposable workload for the change timeline demo ("what changed before it broke").
+# This is revision 1 and it's healthy. timeline-history.sh then gives it a history:
+#   2. a good rollout (an env value in the pod template)
+#   3. a ConfigMap edit (no rollout; only the ConfigMap's managedFields record when)
+#   4. a bad rollout: both probes move to 8081, so the new pods never become ready
+#      and are restarted by the liveness probe while the old pods keep serving
+# Apply only to a throwaway cluster. Rebuild the whole history:
+#   ./timeline-history.sh <kubeconfig> [pause-seconds]
+# Tear down:
+#   kubectl -n a2ui-demo delete deployment/orders configmap/orders-config
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: a2ui-demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-config
+  namespace: a2ui-demo
+  labels:
+    app: orders
+data:
+  LOG_LEVEL: info
+  CART_TTL: 15m
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: a2ui-demo
+  labels:
+    app: orders
+spec:
+  replicas: 2
+  revisionHistoryLimit: 10
+  # Report the stuck rollout after a minute, like checkout (gap log A43).
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: orders-config
+          env:
+            - name: ORDERS_BATCH_SIZE
+              value: "25"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
