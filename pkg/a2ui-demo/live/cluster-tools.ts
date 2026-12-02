@@ -7,6 +7,7 @@
  */
 import { dataSourceFor } from '../host/extensions';
 import { buildWorkloadHistory, ownedBy, referencedConfig } from './workload-history';
+import { buildAppStorage } from './app-storage';
 
 type Json = Record<string, any>;
 
@@ -233,7 +234,10 @@ export type ClusterGet = (type: string, path: string) => Promise<Json>;
 /** Reads a container's log tail as text with the user's session. */
 export type ClusterLogs = (namespace: string, pod: string, options: { container?: string; previous: boolean; tailLines: number }) => Promise<string>;
 
-export function createClusterTools(get: ClusterGet, namespace: string, logs?: ClusterLogs) {
+/** The kubelet summary API for one node. */
+export type ClusterNodeStats = (node: string) => Promise<Json>;
+
+export function createClusterTools(get: ClusterGet, namespace: string, logs?: ClusterLogs, nodeStats?: ClusterNodeStats) {
   async function getWorkloadRaw(kind: string, name: string) {
     const type = WORKLOAD_TYPES[kind];
 
@@ -388,6 +392,37 @@ export function createClusterTools(get: ClusterGet, namespace: string, logs?: Cl
 
       return buildWorkloadHistory({
         deployment, replicaSets, pods, events, configs
+      });
+    },
+    async get_app_storage(input) {
+      const kind = String(input.kind ?? 'Deployment');
+      const workload = await getWorkloadRaw(kind, String(input.name ?? ''));
+      const [claims, storageClasses, pods] = await Promise.all(['persistentvolumeclaim', 'storage.k8s.io.storageclass', 'pod'].map(async(type) => (await get(type, type === 'storage.k8s.io.storageclass' ? '' : namespace)).data ?? []));
+      const claimNames = new Set((workload.spec?.template?.spec?.volumes ?? []).map((v: Json) => v.persistentVolumeClaim?.claimName).filter(Boolean));
+      const bound: string[] = claims.filter((c: Json) => claimNames.has(c.metadata?.name) && c.spec?.volumeName).map((c: Json) => c.spec.volumeName);
+      // PersistentVolumes are cluster-scoped: read only the ones these PVCs are bound to.
+      const volumes = (await Promise.all(bound.map(async(name) => {
+        try {
+          return [await get('persistentvolume', encodeURIComponent(name))];
+        } catch {
+          return [];
+        }
+      }))).flat();
+      const selector = workload.spec?.selector?.matchLabels ?? {};
+      const ownPods = pods.filter((p: Json) => Object.entries(selector).every(([k, v]) => p.metadata?.labels?.[k] === v));
+      const nodes = [...new Set(ownPods.map((p: Json) => p.spec?.nodeName).filter(Boolean))] as string[];
+      const podNames = new Set(ownPods.map((p: Json) => p.metadata?.name));
+      // Usage is optional: without nodes/proxy the rest of the answer still stands.
+      const podStats = nodeStats ? (await Promise.all(nodes.map(async(node) => {
+        try {
+          return ((await nodeStats(node)).pods ?? []).filter((p: Json) => p.podRef?.namespace === namespace && podNames.has(p.podRef?.name));
+        } catch {
+          return [];
+        }
+      }))).flat() : [];
+
+      return buildAppStorage({
+        workload, claims, volumes, storageClasses, podStats
       });
     },
     async get_pod_logs(input) {

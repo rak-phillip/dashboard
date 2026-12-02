@@ -9,13 +9,14 @@ type Json = Record<string, any>;
  * and a value; Dashboard builds the RFC 6902 operations from the live object,
  * so no path or value the model writes reaches the patch unvalidated.
  */
-export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas', 'targetPort'] as const;
+export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas', 'targetPort', 'strategy', 'mountVolume'] as const;
 export type ChangeKind = typeof CHANGE_KINDS[number];
 
 export type ChangeRejection =
   | 'notObject' | 'wrongKind' | 'wrongTarget' | 'unknownChange' | 'unknownContainer'
   | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged'
-  | 'unsupportedChange' | 'unknownPort' | 'invalidRevision' | 'revisionNotFound';
+  | 'unsupportedChange' | 'unknownPort' | 'invalidRevision' | 'revisionNotFound'
+  | 'invalidStrategy' | 'unknownVolume' | 'invalidMountPath' | 'mountPathInUse';
 
 export interface ChangeTarget {
   kind: string;
@@ -24,6 +25,8 @@ export interface ChangeTarget {
   container?: string;
   /** Service port name or number, for targetPort. */
   port?: string;
+  /** The pod volume, for mountVolume. */
+  volume?: string;
 }
 
 export type ChangePlan =
@@ -62,7 +65,7 @@ function integer(value: unknown): number | undefined {
 }
 
 /** Accepts the generic context and the original `review_patch` readiness context. */
-function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown; port?: unknown } {
+function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown; port?: unknown; volume?: unknown } {
   if (context.change === undefined && context.readinessProbePort !== undefined) {
     return {
       change: 'readinessProbePort', container: context.container, value: context.readinessProbePort
@@ -70,7 +73,7 @@ function normalize(context: Json): { change?: unknown; container?: unknown; valu
   }
 
   return {
-    change: context.change, container: context.container, value: context.value, port: context.port
+    change: context.change, container: context.container, value: context.value, port: context.port, volume: context.volume
   };
 }
 
@@ -112,7 +115,7 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
 
   const ctx = context as Json;
   const {
-    change, container, value, port
+    change, container, value, port, volume
   } = normalize(ctx);
 
   if (!RESOURCE_TYPES[live.kind] || ctx.kind !== live.kind) {
@@ -135,6 +138,12 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
   // Services take only targetPort; workloads take everything else.
   if ((live.kind === 'Service') !== (change === 'targetPort')) {
     return { ok: false, reason: 'unsupportedChange' };
+  }
+  if (change === 'strategy') {
+    return planStrategy(live, value);
+  }
+  if (change === 'mountVolume') {
+    return planMount(live, container, volume, value);
   }
 
   if (change === 'targetPort') {
@@ -288,5 +297,103 @@ export function planRollback(context: unknown, live: Json, replicaSets: Json[]):
     ],
     resourceVersion,
     before: reviewCopy(live),
+  };
+}
+
+const guardsFor = (live: Json, extra: JsonPatchOperation[] = []): JsonPatchOperation[] => [
+  ...(live.metadata?.resourceVersion ? [{
+    op: 'test' as const, path: '/metadata/resourceVersion', value: live.metadata.resourceVersion
+  }] : []),
+  ...extra,
+];
+
+const targetOf = (live: Json): ChangeTarget => ({
+  kind: live.kind, namespace: live.metadata.namespace, name: live.metadata.name
+});
+
+/** A Deployment's update strategy: Recreate stops the old pod before starting the new one (WKLD-7). */
+function planStrategy(live: Json, value: unknown): ChangePlan {
+  if (live.kind !== 'Deployment') {
+    return { ok: false, reason: 'unsupportedChange' };
+  }
+
+  const to = String(value ?? '').trim();
+  const from = live.spec?.strategy?.type ?? 'RollingUpdate';
+
+  if (to !== 'Recreate' && to !== 'RollingUpdate') {
+    return { ok: false, reason: 'invalidStrategy' };
+  }
+  if (from === to) {
+    return { ok: false, reason: 'unchanged' };
+  }
+
+  // Replacing the whole strategy drops rollingUpdate settings, which Recreate rejects.
+  return {
+    ok:         true,
+    change:     'strategy',
+    target:     targetOf(live),
+    from,
+    to,
+    operations: [{
+      op: live.spec?.strategy ? 'replace' : 'add', path: '/spec/strategy', value: { type: to }
+    }],
+    guards: guardsFor(live, live.spec?.strategy?.type ? [{
+      op: 'test', path: '/spec/strategy/type', value: from
+    }] : []),
+    resourceVersion: live.metadata?.resourceVersion,
+    before:          reviewCopy(live),
+  };
+}
+
+const MOUNT_PATH = /^\/[A-Za-z0-9._\-/]{1,200}$/;
+
+/** Mounts a declared but unmounted pod volume into one container (WKLD-3). */
+function planMount(live: Json, container: unknown, volume: unknown, value: unknown): ChangePlan {
+  const spec = live.spec?.template?.spec ?? {};
+  const containers: Json[] = spec.containers ?? [];
+  const index = container === undefined || container === '' ? (containers.length === 1 ? 0 : -1) : containers.findIndex((c) => c.name === container);
+
+  if (index < 0) {
+    return { ok: false, reason: 'unknownContainer' };
+  }
+
+  const name = String(volume ?? '');
+
+  if (!(spec.volumes ?? []).some((v: Json) => v.name === name)) {
+    return { ok: false, reason: 'unknownVolume' };
+  }
+
+  const path = String(value ?? '').trim();
+  const mounts: Json[] = containers[index].volumeMounts ?? [];
+
+  if (mounts.some((m) => m.name === name)) {
+    return { ok: false, reason: 'unchanged' };
+  }
+  if (!MOUNT_PATH.test(path) || path.split('/').includes('..')) {
+    return { ok: false, reason: 'invalidMountPath' };
+  }
+  if (mounts.some((m) => m.mountPath === path || path.startsWith(`${ m.mountPath }/`) || String(m.mountPath).startsWith(`${ path }/`))) {
+    return { ok: false, reason: 'mountPathInUse' };
+  }
+
+  const mount = { name, mountPath: path };
+  const base = `/spec/template/spec/containers/${ index }/volumeMounts`;
+
+  return {
+    ok:     true,
+    change: 'mountVolume',
+    target: {
+      ...targetOf(live), container: containers[index].name, volume: name
+    },
+    from:       undefined,
+    to:         path,
+    operations: [containers[index].volumeMounts ? {
+      op: 'add', path: `${ base }/-`, value: mount
+    } : {
+      op: 'add', path: base, value: [mount]
+    }],
+    guards:          guardsFor(live),
+    resourceVersion: live.metadata?.resourceVersion,
+    before:          reviewCopy(live),
   };
 }

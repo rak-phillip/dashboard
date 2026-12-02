@@ -1,4 +1,13 @@
 a2uiDemo:
+  volume:
+    label: 'PVC {claim}'
+    value: '{used} of {capacity} ({percent}%)'
+    warning: nearly full
+    critical: almost out of space
+    nodeDisk: This is a host-path volume, so these are the node's disk figures, shared with everything else on the node, not a size limit for this volume.
+    notMounted: No running pod mounts this PVC, so the kubelet has no usage for it.
+    loading: Reading usage from the kubelet…
+    unavailable: Volume usage isn't available in this view.
   usage:
     cpu: CPU
     memory: Memory
@@ -77,6 +86,8 @@ a2uiDemo:
       readinessProbePort: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
       replicas: '{kind} {namespace}/{name}: replicas {from} → {to}'
       targetPort: 'Service {namespace}/{name}, port {port}: target port {from} → {to}'
+      strategy: 'Deployment {namespace}/{name}: update strategy {from} → {to}'
+      mountVolume: '{kind} {namespace}/{name}, container {container}: mount volume {volume} at {to}'
       rollback: 'Deployment {namespace}/{name}: roll back from revision {from} to revision {to} (its pod template is replaced with the one revision {to} kept)'
     conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
     forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
@@ -96,6 +107,10 @@ a2uiDemo:
       unsupportedChange: That change does not apply to this kind of resource. Services can only have their target port changed here; workloads can have their image, readiness probe port or replicas changed.
       unknownPort: The Service has no port with the name or number the agent gave.
       invalidRevision: Enter a revision number, such as 2.
+      invalidStrategy: Enter Recreate or RollingUpdate.
+      unknownVolume: The pod spec has no volume with the name the agent gave.
+      invalidMountPath: Enter an absolute path inside the container, such as /uploads.
+      mountPathInUse: That path is already used by, or overlaps, another mount in this container.
       revisionNotFound: Kubernetes no longer keeps that revision of this Deployment, so there is nothing to roll back to.
   extension:
     rejected: 'The extension that provides this action rejected it: {detail}.'

@@ -3,7 +3,7 @@ export interface JsonPatchOperation {
   op: 'replace' | 'test' | 'add';
   path: string;
   /** A rollback replaces the whole pod template, so a value may be an object. */
-  value: number | string | Record<string, unknown>;
+  value: number | string | Record<string, unknown> | Record<string, unknown>[];
 }
 
 interface Container {

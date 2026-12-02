@@ -276,6 +276,32 @@
         "name",
         "metric"
       ]
+    },
+    "VolumeUsage": {
+      "type": "object",
+      "description": "A meter of how full a PersistentVolumeClaim is, which Dashboard reads itself from the kubelet with the user's permissions. For a host-path volume (local-path, hostPath) it shows the node's disk and says so. You never pass numbers to it. Put one in each PVC row's context or next to a volume's details.",
+      "properties": {
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The PVC's namespace."
+        },
+        "claim": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The PVC name."
+        },
+        "title": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional label; defaults to the PVC name."
+        },
+        "weight": {
+          "type": "number",
+          "description": "The relative weight of this component within a Row or Column, like CSS flex-grow. Set it only on a direct child of a Row or Column."
+        }
+      },
+      "required": [
+        "namespace",
+        "claim"
+      ]
     }
   }
 }

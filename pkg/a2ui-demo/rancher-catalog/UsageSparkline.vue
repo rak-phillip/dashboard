@@ -99,7 +99,7 @@ const summary = computed(() => (samples.value.length ? t('a2uiDemo.usage.summary
       v-if="!usage"
       class="note"
     >
-      {{ t('a2uiDemo.usage.unavailable') }}
+      {{ t('a2uiDemo.usage.unavailable', {}, true) }}
     </p>
     <p
       v-else-if="usage.error.value"
@@ -171,7 +171,7 @@ const summary = computed(() => (samples.value.length ? t('a2uiDemo.usage.summary
         v-else
         class="note"
       >
-        {{ t('a2uiDemo.usage.collecting') }}
+        {{ t('a2uiDemo.usage.collecting', {}, true) }}
       </p>
       <p class="note">
         {{ t('a2uiDemo.usage.footnote', { pods: usage.pods.value }, true) }}

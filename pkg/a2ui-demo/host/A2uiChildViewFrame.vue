@@ -60,11 +60,11 @@ const diff = computed(() => (view.value?.diff?.ok ? { orig: jsyaml.dump(view.val
       <Banner
         v-else-if="view.diff && !view.diff.ok"
         color="warning"
-        :label="t(`a2uiDemo.child.${ view.diff.reason }`)"
+        :label="t(`a2uiDemo.child.${ view.diff.reason }`, {}, true)"
       />
       <template v-else-if="diff">
         <p class="note">
-          {{ t('a2uiDemo.child.masked') }}
+          {{ t('a2uiDemo.child.masked', {}, true) }}
         </p>
         <FileDiff
           :filename="`${ view.name }-pod-template.yaml`"

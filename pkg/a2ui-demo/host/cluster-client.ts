@@ -1,5 +1,5 @@
 import type { Store } from 'vuex';
-import type { ClusterGet, ClusterLogs } from '../live/cluster-tools';
+import type { ClusterGet, ClusterLogs, ClusterNodeStats } from '../live/cluster-tools';
 import type { ClusterPatch } from '../live/apply-patch';
 import type { ClusterPost } from '../live/apply-create';
 
@@ -10,6 +10,7 @@ export interface ClusterClient {
   logs: ClusterLogs;
   /** Pod metrics for a namespace, fresh from metrics.k8s.io; Steve's cache never refreshes them (gap log P24). */
   podMetrics: (namespace: string) => Promise<Record<string, any>[]>;
+  nodeStats: ClusterNodeStats;
   /** Deletes one resource; used only for saved views the user removes. */
   delete: (type: string, path: string) => Promise<unknown>;
 }
@@ -45,6 +46,9 @@ export function createClusterClient(store: Store<any>): ClusterClient {
 
       return res?.items ?? res?.data?.items ?? [];
     },
+
+    // The kubelet summary (node and volume usage); needs nodes/proxy, which admins have.
+    nodeStats: (node) => store.dispatch('cluster/request', { url: `/k8s/clusters/${ store.getters['clusterId'] }/api/v1/nodes/${ encodeURIComponent(node) }/proxy/stats/summary` }),
 
     // Container log tail as text through the Kubernetes API proxy.
     logs: async(ns, pod, { container, previous, tailLines }) => {

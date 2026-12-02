@@ -1,0 +1,94 @@
+# Disposable app for the storage-and-data demo ("where does this app's data live, and what's at risk?").
+# It's healthy, but it carries two findings from the homelab friction catalogue:
+#   WKLD-3: the "uploads" volume is declared in the pod spec but never mounted, so anything the
+#           app writes to /uploads lands in the container's own filesystem and is lost on restart.
+#   WKLD-7: a ReadWriteOnce PVC behind a RollingUpdate Deployment. A new pod scheduled onto another
+#           node can't attach the volume while the old pod holds it; on single-node prak it's a risk,
+#           not a stuck rollout.
+# Both PVCs use local-path, whose reclaim policy is Delete (STOR-3): deleting a PVC destroys its data.
+# Apply only to a throwaway cluster:
+#   kubectl apply -f storage.yaml
+# Tear down (this deletes the data, which is the point of STOR-3):
+#   kubectl -n a2ui-demo delete deployment/notes pvc/notes-data pvc/notes-uploads
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: a2ui-demo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-data
+  namespace: a2ui-demo
+  labels:
+    app: notes
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-uploads
+  namespace: a2ui-demo
+  labels:
+    app: notes
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes
+  namespace: a2ui-demo
+  labels:
+    app: notes
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: notes
+  template:
+    metadata:
+      labels:
+        app: notes
+    spec:
+      containers:
+        - name: notes
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # The "uploads" volume below has no mount (WKLD-3).
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: notes-data
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: notes-uploads

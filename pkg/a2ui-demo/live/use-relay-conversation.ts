@@ -29,7 +29,7 @@ export function useRelayConversation(options: RelayConversationOptions) {
   const store = useStore();
   const { t } = useI18n(store);
   const client = createClusterClient(store);
-  const tools = computed(() => createClusterTools(client.get, options.namespace(), client.logs));
+  const tools = computed(() => createClusterTools(client.get, options.namespace(), client.logs, client.nodeStats));
 
   // Everything rendered without errors since the last createSurface, which redraws from scratch.
   const surfaceMessages = shallowRef<unknown[]>([]);

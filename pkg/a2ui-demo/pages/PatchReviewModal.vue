@@ -62,7 +62,7 @@ const summary = computed(() => {
   }
 
   const args = {
-    kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name, container: plan.target.container, port: 'port' in plan.target ? plan.target.port : undefined, from: plan.from, to: plan.to
+    kind: plan.target.kind, namespace: plan.target.namespace, name: plan.target.name, container: plan.target.container, port: 'port' in plan.target ? plan.target.port : undefined, volume: 'volume' in plan.target ? plan.target.volume : undefined, from: plan.from, to: plan.to
   };
 
   if ('summary' in plan && plan.summary) {

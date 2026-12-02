@@ -26,7 +26,7 @@ const store = useStore();
 const { t } = useI18n(store);
 const client = createClusterClient(store);
 const activeNamespace = ref(props.view.aboutNamespace);
-const tools = computed(() => createClusterTools(client.get, activeNamespace.value, client.logs));
+const tools = computed(() => createClusterTools(client.get, activeNamespace.value, client.logs, client.nodeStats));
 
 const surfaceMessages = shallowRef<unknown[]>([...props.view.messages]);
 const activeAction = ref<string>();

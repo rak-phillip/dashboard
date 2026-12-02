@@ -3,7 +3,7 @@ import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import {
-  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, provideUsage, rancherVueCatalog
+  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, provideUsage, provideVolume, rancherVueCatalog
 } from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy, WORKLOAD_TYPES } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
@@ -16,6 +16,7 @@ import { createClusterClient } from './cluster-client';
 import { createStoreResourceResolver } from './store-resource-status';
 import { createResourceListResolver } from './resource-list';
 import { createUsageResolver } from './usage-metrics';
+import { createVolumeResolver } from './volume-usage';
 import { createSavedViews } from './saved-views';
 import {
   a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension, type A2uiCreate, type A2uiFieldChange, type A2uiLookup
@@ -30,7 +31,7 @@ export type Validation = 'pending' | 'valid' | 'invalid';
 export type EditableValues = Record<string, string | number>;
 
 // Rejections that a different value fixes; the others (wrong target, unknown change) need the agent.
-const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged', 'invalidRevision', 'revisionNotFound'];
+const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged', 'invalidRevision', 'revisionNotFound', 'invalidStrategy', 'invalidMountPath', 'mountPathInUse'];
 
 export interface DashboardA2uiHostOptions {
   /**
@@ -71,6 +72,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   provideLiveResourceStatus(createStoreResourceResolver(store));
   provideResourceList(createResourceListResolver(client.get));
   provideUsage(createUsageResolver(client.get, client.podMetrics));
+  provideVolume(createVolumeResolver(client.get, client.nodeStats));
 
   // What SecretFields hold: read when a Secret is built, cleared after the create.
   const secretValues = createSecretValues();
@@ -82,7 +84,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
 
     return options.namespace() || (typeof context.namespace === 'string' ? context.namespace : '');
   };
-  const toolsFor = (namespace: string) => createClusterTools(client.get, namespace, client.logs);
+  const toolsFor = (namespace: string) => createClusterTools(client.get, namespace, client.logs, client.nodeStats);
 
   // Targets already written in this session, so a second press of the same button can't apply twice.
   const appliedTargets = ref<string[]>([]);

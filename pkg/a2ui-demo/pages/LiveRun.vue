@@ -46,7 +46,7 @@ const host = useDashboardA2uiHost({
 
 // The relay's read-only tools run here, redacted and limited to the page's namespace.
 const client = createClusterClient(store);
-const tools = computed(() => createClusterTools(client.get, namespace.value, client.logs));
+const tools = computed(() => createClusterTools(client.get, namespace.value, client.logs, client.nodeStats));
 
 // The messages behind the current surface, for Save view: everything rendered without errors
 // since the last createSurface, which redraws the surface from scratch.
