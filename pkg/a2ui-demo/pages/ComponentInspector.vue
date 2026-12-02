@@ -11,14 +11,24 @@ import { useI18n } from '@shell/composables/useI18n';
 import type { VueCatalog } from '../a2ui-vue';
 import {
   buildComponentTree,
+  canMoveTo,
+  dropTargetFor,
   fieldsForComponent,
+  insertComponents,
+  instantiatePaletteItem,
+  moveComponent,
+  paletteFor,
   formatBinding,
   isBinding,
   moveChildComponent,
   removeComponent,
   updateComponentProp,
   validateEditedMessages,
+  type DropPosition,
+  type DropTarget,
   type InspectorField,
+  type PaletteItem,
+  type PaletteScope,
 } from '../host/compose-inspector';
 
 // Schema-generated property inspector + component-tree outline for Compose: lets the author
@@ -28,6 +38,8 @@ const props = defineProps<{
   messages: readonly unknown[];
   catalogs: readonly VueCatalog[];
   canUndo: boolean;
+  /** Which palette components fit where the view goes. */
+  scope?: PaletteScope;
 }>();
 
 const emit = defineEmits<{
@@ -50,17 +62,114 @@ watch(tree, (nodes) => {
 const selected = computed(() => tree.value.find((n) => n.id === selectedId.value));
 const fields = computed(() => (selected.value ? fieldsForComponent(selected.value.component) : []));
 
-function commit(next: unknown[]) {
+function commit(next: unknown[]): boolean {
   const errors = validateEditedMessages(next, props.catalogs);
 
   if (errors.length) {
     validationError.value = errors.join('\n');
 
-    return;
+    return false;
   }
 
   validationError.value = undefined;
   emit('update', next);
+
+  return true;
+}
+
+// Drag and drop: outline nodes move within or between containers, palette items add components.
+// Dropping on the top or bottom of a node puts it before or after; the middle of a container puts it inside.
+const palette = computed(() => paletteFor(props.scope ?? { clusterWide: false }));
+const dragging = ref<{ moveId?: string; item?: PaletteItem }>();
+const dropHint = ref<{ id: string; position: DropPosition }>();
+
+function targetFor(id: string, position: DropPosition): DropTarget | undefined {
+  const target = dropTargetFor(tree.value, id, position);
+
+  if (!target || !dragging.value) {
+    return undefined;
+  }
+
+  return dragging.value.moveId ? (canMoveTo(tree.value, dragging.value.moveId, target) ? target : undefined) : target;
+}
+
+function positionFor(event: DragEvent, id: string): DropPosition | undefined {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const ratio = rect.height ? (event.clientY - rect.top) / rect.height : 0.5;
+  const preferred: DropPosition = ratio < 0.3 ? 'before' : ratio > 0.7 ? 'after' : 'inside';
+  // Fall back so the middle of a leaf, or the edge of the root, still finds a place.
+  const order: DropPosition[] = preferred === 'inside' ? ['inside', 'after'] : [preferred, 'inside'];
+
+  return order.find((p) => targetFor(id, p));
+}
+
+function startMove(event: DragEvent, id: string) {
+  dragging.value = { moveId: id };
+  event.dataTransfer?.setData('text/plain', id);
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+  }
+}
+
+function startAdd(event: DragEvent, item: PaletteItem) {
+  dragging.value = { item };
+  event.dataTransfer?.setData('text/plain', item.key);
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy';
+  }
+}
+
+function overNode(event: DragEvent, id: string) {
+  const position = dragging.value ? positionFor(event, id) : undefined;
+
+  if (!position) {
+    dropHint.value = undefined;
+
+    return;
+  }
+  event.preventDefault();
+  dropHint.value = { id, position };
+}
+
+function endDrag() {
+  dragging.value = undefined;
+  dropHint.value = undefined;
+}
+
+function place(target: DropTarget, drag: { moveId?: string; item?: PaletteItem }) {
+  if (drag.moveId) {
+    if (commit(moveComponent(props.messages, drag.moveId, target))) {
+      selectedId.value = drag.moveId;
+    }
+  } else if (drag.item) {
+    const added = instantiatePaletteItem(drag.item, props.scope ?? { clusterWide: false }, props.messages);
+
+    if (commit(insertComponents(props.messages, added, target))) {
+      selectedId.value = added[0].id;
+    }
+  }
+}
+
+function dropOnNode(event: DragEvent, id: string) {
+  const hint = dropHint.value;
+  const drag = dragging.value;
+  const target = hint?.id === id ? targetFor(id, hint.position) : undefined;
+
+  event.preventDefault();
+  endDrag();
+  if (target && drag) {
+    place(target, drag);
+  }
+}
+
+// Pressing a palette item adds it inside the selected container, after the selected component, or at the end of the root.
+function addItem(item: PaletteItem) {
+  const node = selected.value;
+  const target = (node && (dropTargetFor(tree.value, node.id, 'inside') ?? dropTargetFor(tree.value, node.id, 'after'))) ?? dropTargetFor(tree.value, tree.value[0]?.id ?? '', 'inside');
+
+  if (target) {
+    place(target, { item });
+  }
 }
 
 function setString(field: InspectorField, raw: string) {
@@ -174,11 +283,42 @@ const canRemove = computed(() => !!selected.value && selected.value.id !== 'root
       data-testid="a2ui-inspector-error"
     />
 
+    <div
+      v-if="palette.length"
+      class="palette"
+      data-testid="a2ui-inspector-palette"
+    >
+      <span class="field-label">{{ t('a2uiDemo.inspector.palette') }}</span>
+      <div
+        class="palette-items"
+        role="group"
+        :aria-label="t('a2uiDemo.inspector.palette')"
+      >
+        <button
+          v-for="item in palette"
+          :key="item.key"
+          type="button"
+          class="palette-item"
+          draggable="true"
+          :data-testid="`a2ui-inspector-palette-${ item.key }`"
+          @click="addItem(item)"
+          @dragstart="startAdd($event, item)"
+          @dragend="endDrag"
+        >
+          {{ t(`a2uiDemo.inspector.paletteItem.${ item.key }`) }}
+        </button>
+      </div>
+      <span class="note">{{ t('a2uiDemo.inspector.paletteNote') }}</span>
+    </div>
+
     <div class="inspector-body">
       <div class="outline">
         <div class="pane-title">
           {{ t('a2uiDemo.inspector.outline') }}
         </div>
+        <p class="note outline-note">
+          {{ t('a2uiDemo.inspector.dragNote') }}
+        </p>
         <ul
           class="tree"
           role="tree"
@@ -190,13 +330,19 @@ const canRemove = computed(() => !!selected.value && selected.value.id !== 'root
             role="treeitem"
             tabindex="0"
             class="tree-item"
-            :class="{ selected: node.id === selectedId }"
+            :class="{ selected: node.id === selectedId, movable: node.movable, [`drop-${ dropHint?.position }`]: dropHint?.id === node.id, dragging: dragging?.moveId === node.id }"
+            :draggable="node.movable"
             :aria-selected="node.id === selectedId"
             :style="{ paddingLeft: `${ 8 + node.depth * 14 }px` }"
             :data-testid="`a2ui-inspector-node-${ node.id }`"
             @click="selectedId = node.id; validationError = undefined"
             @keydown.enter.prevent="selectedId = node.id; validationError = undefined"
             @keydown.space.prevent="selectedId = node.id; validationError = undefined"
+            @dragstart="startMove($event, node.id)"
+            @dragover="overNode($event, node.id)"
+            @dragleave="dropHint?.id === node.id && (dropHint = undefined)"
+            @drop="dropOnNode($event, node.id)"
+            @dragend="endDrag"
           >
             {{ node.label }}
           </li>
@@ -400,6 +546,58 @@ const canRemove = computed(() => !!selected.value && selected.value.id !== 'root
   &.selected {
     background: var(--primary);
     color: var(--primary-text);
+  }
+
+  &.movable {
+    cursor: grab;
+  }
+
+  &.dragging {
+    opacity: 0.5;
+  }
+
+  &.drop-before {
+    box-shadow: inset 0 2px 0 var(--primary);
+  }
+
+  &.drop-after {
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  &.drop-inside {
+    outline: 2px dashed var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.outline-note {
+  margin-bottom: 8px;
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.palette-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.palette-item {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--body-bg);
+  color: var(--body-text);
+  font-size: 13px;
+  cursor: grab;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--primary);
   }
 }
 

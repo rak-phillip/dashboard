@@ -23,7 +23,21 @@ export interface ComponentTreeNode {
   childIndex?: number;
   siblingCount?: number;
   props: JsonObject;
+  /** Has a static children list, so components can be dropped into it. */
+  acceptsChildren: boolean;
+  /** Part of a row template (a ChildList template), which drag and drop leaves alone. */
+  inTemplate: boolean;
+  /** Can be dragged: not the root, not in a template, and listed in its parent's static children. */
+  movable: boolean;
 }
+
+/** Where a dragged or added component goes: a parent's static children list, at an index. */
+export interface DropTarget {
+  parentId: string;
+  index: number;
+}
+
+export type DropPosition = 'before' | 'inside' | 'after';
 
 const SKIP_PROPS = new Set([
   'id',
@@ -203,7 +217,7 @@ export function buildComponentTree(messages: readonly unknown[]): ComponentTreeN
   const visited = new Set<string>();
   const nodes: ComponentTreeNode[] = [];
 
-  const visit = (id: string, depth: number, parentId?: string, childIndex?: number, siblingCount?: number) => {
+  const visit = (id: string, depth: number, parentId?: string, childIndex?: number, siblingCount?: number, inTemplate = false, listed = false) => {
     if (visited.has(id)) {
       return;
     }
@@ -215,31 +229,34 @@ export function buildComponentTree(messages: readonly unknown[]): ComponentTreeN
     visited.add(id);
     nodes.push({
       id,
-      component: String(comp.component ?? 'Component'),
+      component:       String(comp.component ?? 'Component'),
       depth,
-      label:     summarizeComponent(comp),
+      label:           summarizeComponent(comp),
       parentId,
       childIndex,
       siblingCount,
-      props:     comp,
+      props:           comp,
+      acceptsChildren: Array.isArray(comp.children) && !inTemplate,
+      inTemplate,
+      movable:         listed && !inTemplate && id !== 'root',
     });
 
     if (Array.isArray(comp.children)) {
       const ids = comp.children.filter((c: unknown): c is string => typeof c === 'string');
 
-      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length));
+      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length, inTemplate, true));
     } else if (comp.children && typeof comp.children === 'object' && typeof comp.children.componentId === 'string') {
-      visit(comp.children.componentId, depth + 1, id);
+      visit(comp.children.componentId, depth + 1, id, undefined, undefined, true);
     }
 
     if (typeof comp.child === 'string') {
-      visit(comp.child, depth + 1, id);
+      visit(comp.child, depth + 1, id, undefined, undefined, inTemplate);
     }
 
     if (Array.isArray(comp.actions)) {
       const ids = comp.actions.filter((c: unknown): c is string => typeof c === 'string');
 
-      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length));
+      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length, inTemplate));
     }
   };
 
@@ -346,3 +363,255 @@ export function validateEditedMessages(messages: readonly unknown[], catalogs: r
 
   return errors.map((e) => `${ e.code }: ${ e.message }`);
 }
+
+/** Where a drop on an outline node lands, or undefined when nothing can go there. */
+export function dropTargetFor(tree: readonly ComponentTreeNode[], overId: string, position: DropPosition): DropTarget | undefined {
+  const over = tree.find((n) => n.id === overId);
+
+  if (!over || over.inTemplate) {
+    return undefined;
+  }
+  if (position === 'inside') {
+    return over.acceptsChildren ? { parentId: over.id, index: Array.isArray(over.props.children) ? over.props.children.length : 0 } : undefined;
+  }
+  const parent = tree.find((n) => n.id === over.parentId);
+
+  if (!parent?.acceptsChildren || over.childIndex === undefined || !over.movable) {
+    return undefined;
+  }
+
+  return { parentId: parent.id, index: over.childIndex + (position === 'after' ? 1 : 0) };
+}
+
+/** True when moving a component to the target keeps the tree a tree. */
+export function canMoveTo(tree: readonly ComponentTreeNode[], id: string, target: DropTarget): boolean {
+  const node = tree.find((n) => n.id === id);
+  const parent = tree.find((n) => n.id === target.parentId);
+
+  if (!node?.movable || !parent?.acceptsChildren) {
+    return false;
+  }
+  // The target can't be the dragged component or anything inside it.
+  for (let cursor: ComponentTreeNode | undefined = parent; cursor; cursor = tree.find((n) => n.id === cursor?.parentId)) {
+    if (cursor.id === id) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Moves a component from its parent's children to the target, which can be another parent. */
+export function moveComponent(messages: readonly unknown[], id: string, target: DropTarget): unknown[] {
+  const tree = buildComponentTree(messages);
+  const next = cloneMessages(messages);
+
+  if (!canMoveTo(tree, id, target)) {
+    return next;
+  }
+  const node = tree.find((n) => n.id === id) as ComponentTreeNode;
+  const from = findLastComponent(next, node.parentId as string);
+  const to = findLastComponent(next, target.parentId);
+
+  if (!from || !to) {
+    return next;
+  }
+  const fromIndex = from.children.indexOf(id);
+  let index = target.index;
+
+  from.children.splice(fromIndex, 1);
+  if (from === to && fromIndex < index) {
+    index--;
+  }
+  to.children.splice(Math.max(0, Math.min(index, to.children.length)), 0, id);
+
+  return next;
+}
+
+/** Adds new components, the first being the one placed at the target, next to the target's parent. */
+export function insertComponents(messages: readonly unknown[], components: readonly JsonObject[], target: DropTarget): unknown[] {
+  const next = cloneMessages(messages);
+  const parent = findLastComponent(next, target.parentId);
+
+  if (!parent || !Array.isArray(parent.children) || !components.length) {
+    return next;
+  }
+  const holder = next.find((m) => Array.isArray(m?.updateComponents?.components) && m.updateComponents.components.includes(parent));
+
+  holder?.updateComponents.components.push(...JSON.parse(JSON.stringify(components)));
+  parent.children.splice(Math.max(0, Math.min(target.index, parent.children.length)), 0, components[0].id);
+
+  return next;
+}
+
+/** Where palette components are added: the workload kind a template is for, or the whole cluster. */
+export interface PaletteScope {
+  kind?: string;
+  clusterWide: boolean;
+}
+
+export interface PaletteItem {
+  key: string;
+  /** Components to add; ids are base names made unique when added, and the first is the one placed. */
+  build: (scope: PaletteScope) => JsonObject[];
+  /** Only offered where it makes sense. */
+  where: 'any' | 'resource' | 'cluster';
+}
+
+const ctx = (field: string) => ({ '@path': `/context/${ field }` });
+const DASHBOARD_CATALOG_ID = (dashboardCatalog as { catalogId: string }).catalogId;
+const dash = (component: JsonObject) => ({ ...component, '@catalogId': DASHBOARD_CATALOG_ID });
+
+/** Building blocks for Compose: layout, and live components bound to /context so they work as templates. */
+export const PALETTE: PaletteItem[] = [
+  {
+    key:   'section',
+    where: 'any',
+    build: () => [dash({
+      id: 'section', component: 'Section', title: 'New section', type: 'secondary', children: []
+    })]
+  },
+  {
+    key:   'row',
+    where: 'any',
+    build: () => [{
+      id: 'row', component: 'Row', children: []
+    }]
+  },
+  {
+    key:   'text',
+    where: 'any',
+    build: () => [{
+      id: 'text', component: 'Text', text: 'Text', variant: 'body'
+    }]
+  },
+  {
+    key:   'status',
+    where: 'resource',
+    build: () => [dash({
+      id: 'status', component: 'ResourceSummary', kind: ctx('kind'), namespace: ctx('namespace'), name: ctx('name')
+    })]
+  },
+  {
+    key:   'usage',
+    where: 'resource',
+    build: (scope) => [
+      {
+        id: 'usage', component: 'Row', children: ['cpu', 'memory']
+      },
+      dash({
+        id: 'cpu', component: 'UsageSparkline', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), metric: 'cpu', title: 'CPU', weight: 1
+      }),
+      dash({
+        id: 'memory', component: 'UsageSparkline', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), metric: 'memory', title: 'Memory', weight: 1
+      }),
+    ]
+  },
+  {
+    key:   'map',
+    where: 'resource',
+    build: (scope) => [dash({
+      id: 'map', component: 'ResourceMap', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), title: 'What it is made of'
+    })]
+  },
+  {
+    key:   'pods',
+    where: 'resource',
+    build: () => [
+      dash({
+        id: 'pods', component: 'Section', title: 'Pods', type: 'secondary', children: ['podsQuery', 'podsTable']
+      }),
+      dash({
+        id: 'podsQuery', component: 'Query', kind: 'Pod', namespace: ctx('namespace'), labelSelector: ctx('podSelector'), rows: { '@path': '/data/podsQuery' }
+      }),
+      dash({
+        id: 'podsTable', component: 'DataTable', columns: ['Pod', 'Ready', 'Restarts', 'Age'], emptyText: 'No pods', children: { componentId: 'podsRow', path: '/data/podsQuery' }
+      }),
+      dash({
+        id: 'podsRow', component: 'TableRow', cells: [{ '@path': 'name' }, { '@path': 'ready' }, { '@path': 'restarts' }, { '@path': 'age' }], highlight: { '@path': 'unhealthy' }
+      }),
+    ]
+  },
+  {
+    key:   'unhealthyWorkloads',
+    where: 'cluster',
+    build: () => [dash({
+      id: 'unhealthyWorkloads', component: 'ResourceList', kind: 'Workload', onlyUnhealthy: true, groupBy: 'namespace', title: 'Unhealthy workloads'
+    })]
+  },
+  {
+    key:   'unhealthyPods',
+    where: 'cluster',
+    build: () => [
+      dash({
+        id: 'unhealthyPods', component: 'Section', title: 'Unhealthy pods', type: 'secondary', children: ['unhealthyPodsQuery', 'unhealthyPodsTable']
+      }),
+      dash({
+        id: 'unhealthyPodsQuery', component: 'Query', kind: 'Pod', onlyUnhealthy: true, rows: { '@path': '/data/unhealthyPodsQuery' }
+      }),
+      dash({
+        id: 'unhealthyPodsTable', component: 'DataTable', columns: ['Pod', 'Namespace', 'Ready', 'Restarts'], emptyText: 'No unhealthy pods', children: { componentId: 'unhealthyPodsRow', path: '/data/unhealthyPodsQuery' }
+      }),
+      dash({
+        id: 'unhealthyPodsRow', component: 'TableRow', cells: [{ '@path': 'name' }, { '@path': 'namespace' }, { '@path': 'ready' }, { '@path': 'restarts' }], highlight: { '@path': 'unhealthy' }
+      }),
+    ]
+  },
+];
+
+/** The palette items that fit a location. */
+export function paletteFor(scope: PaletteScope): PaletteItem[] {
+  return PALETTE.filter((item) => item.where === 'any' || (scope.clusterWide ? item.where === 'cluster' : item.where === 'resource' && !!scope.kind));
+}
+
+/**
+ * A palette item's components with ids (and the /data paths their queries write) made unique
+ * against the components already in the view.
+ */
+export function instantiatePaletteItem(item: PaletteItem, scope: PaletteScope, messages: readonly unknown[]): JsonObject[] {
+  const taken = new Set(buildComponentTree(messages).map((n) => n.id));
+
+  for (const message of messages) {
+    for (const comp of (message as { updateComponents?: { components?: JsonObject[] } })?.updateComponents?.components ?? []) {
+      taken.add(String(comp?.id));
+    }
+  }
+  const built = item.build(scope);
+  const renamed = new Map<string, string>();
+
+  for (const comp of built) {
+    let id = comp.id;
+
+    for (let n = 2; taken.has(id); n++) {
+      id = `${ comp.id }${ n }`;
+    }
+    taken.add(id);
+    renamed.set(comp.id, id);
+  }
+  const rename = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      return renamed.get(value) ?? value;
+    }
+
+    return value;
+  };
+
+  return built.map((comp) => {
+    const out: JsonObject = { ...comp, id: renamed.get(comp.id) };
+
+    if (Array.isArray(comp.children)) {
+      out.children = comp.children.map(rename);
+    } else if (comp.children?.componentId) {
+      // A row template reads the rows its Query writes, under the Query's new id.
+      const source = String(comp.children.path).replace('/data/', '');
+
+      out.children = { componentId: rename(comp.children.componentId), path: `/data/${ renamed.get(source) ?? source }` };
+    }
+    if (comp.rows?.['@path']) {
+      out.rows = { '@path': `/data/${ out.id }` };
+    }
+
+    return out;
+  });
+}
+

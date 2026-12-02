@@ -62,6 +62,19 @@ a2uiDemo:
     defaultOption: (default)
     noFields: This component has no editable top-level properties.
     boundNote: Bound to live context or query data (read-only here so template bindings stay intact).
+    palette: Add a component
+    paletteNote: Drag one into the components list, or press it to add it inside the selected section (or after the selected component). Live components come bound to the resource the view is shown for.
+    dragNote: Drag a component to move it. Drop on the top or bottom edge of another to put it before or after; drop on the middle of a section or row to put it inside.
+    paletteItem:
+      section: Section
+      row: Row
+      text: Text
+      status: Status
+      usage: CPU and memory
+      map: Resource map
+      pods: Pods table
+      unhealthyWorkloads: Unhealthy workloads
+      unhealthyPods: Unhealthy pods table
   query:
     unavailable: Live queries aren't available in this view.
     failed: 'This live list could not be refreshed ({detail}).'

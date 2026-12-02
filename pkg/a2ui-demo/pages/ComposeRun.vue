@@ -328,6 +328,7 @@ const locationOptions = LOCATIONS.map((value) => {
         :messages="activeMessages"
         :catalogs="host.catalogs"
         :can-undo="undoStack.length > 0"
+        :scope="{ kind: isClusterWide ? undefined : kind, clusterWide: isClusterWide }"
         @update="applyInspectorEdit"
         @undo="undoInspectorEdit"
       />
