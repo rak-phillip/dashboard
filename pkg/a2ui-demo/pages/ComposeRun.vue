@@ -65,6 +65,10 @@ onMounted(loadSamples);
 watch(kind, loadSamples);
 
 const host = useDashboardA2uiHost({ namespace: () => sample.value?.metadata?.namespace, ingressDomain: DEMO_INGRESS_DOMAIN });
+// The model's words for the last request: what it built, or why it couldn't (A78).
+const reply = ref('');
+const replyChanged = ref(false);
+let surfaceBeforeAsk: unknown[] = [];
 const {
   live, busy, status, ask, surfaceMessages
 } = useRelayConversation({
@@ -72,6 +76,17 @@ const {
   namespace: () => sample.value?.metadata?.namespace ?? '',
   context:   () => previewContext.value,
   compose:   () => ({ location: location.value, kind: location.value === 'clusterDashboard' ? 'Cluster' : location.value === 'workloadsPanel' ? 'Workload' : kind.value }),
+  onEvent(event) {
+    if (event.type === 'text') {
+      reply.value = event.text;
+    }
+  },
+});
+
+watch(busy, (now) => {
+  if (!now) {
+    replyChanged.value = surfaceMessages.value !== surfaceBeforeAsk;
+  }
 });
 
 const started = computed(() => live.turnCount.value > 0);
@@ -126,6 +141,8 @@ function draft() {
 
   if (text && !busy.value && sample.value) {
     description.value = '';
+    reply.value = '';
+    surfaceBeforeAsk = surfaceMessages.value;
     // The model hasn't seen a loaded draft or inspector edits, so it gets the current view to change.
     ask(editedMessages.value ? `The view now consists of these A2UI messages, edited outside this conversation; they replace anything you rendered before: ${ JSON.stringify(editedMessages.value) }\nRedraw it with createSurface, keeping everything the user doesn't ask to change. The change: ${ text }` : text);
   }
@@ -227,7 +244,7 @@ const locationOptions = LOCATIONS.map((value) => {
     <Banner
       v-else-if="draftMissing"
       color="warning"
-      :label="t('a2uiDemo.compose.draftMissing')"
+      :label="t('a2uiDemo.compose.draftMissing', {}, true)"
       data-testid="a2ui-compose-draft-missing"
     />
     <section class="step">
@@ -294,6 +311,12 @@ const locationOptions = LOCATIONS.map((value) => {
         v-if="live.failure.value"
         color="error"
         :label="live.failure.value.message"
+      />
+      <Banner
+        v-else-if="reply && !busy"
+        :color="replyChanged ? 'info' : 'warning'"
+        :label="`${ t(replyChanged ? 'a2uiDemo.compose.replyChanged' : 'a2uiDemo.compose.replyUnchanged', {}, true) } ${ reply }`"
+        data-testid="a2ui-compose-reply"
       />
     </section>
 

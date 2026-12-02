@@ -1,7 +1,7 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue';
 
 export interface QueryRequest {
-  /** Deployment, StatefulSet, DaemonSet, Workload (all three), Pod, Service, or an extension's kind. */
+  /** Deployment, StatefulSet, DaemonSet, Workload (all three), Pod, Service, Ingress, PersistentVolumeClaim, ConfigMap, an extension's kind, or (with relatedKind) a comma-separated list that may include Secret. */
   kind: string;
   /** Omit for every namespace the user can read. */
   namespace?: string;
@@ -10,6 +10,9 @@ export interface QueryRequest {
   onlyUnhealthy?: boolean;
   /** Seconds between runs; at least 10. */
   every?: number;
+  /** With relatedName: select what this workload kind uses or is reached through, instead of by label. */
+  relatedKind?: string;
+  relatedName?: string;
 }
 
 /** One flat row of allow-listed fields, so a TableRow template can bind cells with relative paths. */

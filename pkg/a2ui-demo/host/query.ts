@@ -1,13 +1,20 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue';
 import { WORKLOAD_TYPES, trimWorkloadSummary, type ClusterGet } from '../live/cluster-tools';
 import type { QueryResolver, QueryRow } from '../rancher-catalog/live-query';
-import { isUnhealthy, listResources, listSpecProblem } from './resource-list';
+import { isUnhealthy, listResources, listSpecProblem, listType } from './resource-list';
 import { dataSourceFor } from './extensions';
+import { RELATED_KINDS, relatedResources, type RelatedResource } from '../live/related-resources';
 
 type Json = Record<string, any>;
 
 const MAX_ROWS = 50;
 const MIN_EVERY_SECONDS = 10;
+const NAME = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/;
+
+// Kinds only a Query lists (ResourceList draws ResourceSummary rows, which don't cover them). Never Secret.
+const QUERY_TYPES: Record<string, string> = {
+  Ingress: 'networking.k8s.io.ingress', PersistentVolumeClaim: 'persistentvolumeclaim', ConfigMap: 'configmap'
+};
 
 /** "45s", "12m", "3h" or "2d" since a timestamp. */
 export function age(timestamp: unknown, now = Date.now()): string {
@@ -68,33 +75,129 @@ export function projectRow(kind: string, resource: Json, now = Date.now()): Quer
       ...base, unhealthy: false, health: 'Healthy', type: String(resource.spec?.type ?? ''), ports: (resource.spec?.ports ?? []).map((p: Json) => `${ p.port }→${ p.targetPort ?? p.port }`).join(', ')
     };
   }
+  if (kind === 'PersistentVolumeClaim') {
+    const phase = String(resource.status?.phase ?? '');
+    const bad = phase !== 'Bound';
+
+    return {
+      ...base,
+      unhealthy:    bad,
+      health:       bad ? 'Unhealthy' : 'Healthy',
+      status:       phase,
+      capacity:     String(resource.status?.capacity?.storage ?? resource.spec?.resources?.requests?.storage ?? ''),
+      storageClass: String(resource.spec?.storageClassName ?? ''),
+      accessModes:  (resource.spec?.accessModes ?? []).join(', '),
+      volume:       String(resource.spec?.volumeName ?? ''),
+    };
+  }
+  if (kind === 'ConfigMap') {
+    // Key names only, never values.
+    const keys = [...Object.keys(resource.data ?? {}), ...Object.keys(resource.binaryData ?? {})];
+
+    return {
+      ...base, unhealthy: false, health: 'Healthy', keys: keys.length, keyNames: keys.slice(0, 10).join(', ')
+    };
+  }
+  if (kind === 'Ingress') {
+    const hosts = (resource.spec?.rules ?? []).map((r: Json) => r.host).filter(Boolean);
+
+    return {
+      ...base, unhealthy: false, health: 'Healthy', hosts: hosts.join(', '), className: String(resource.spec?.ingressClassName ?? '')
+    };
+  }
 
   const projected = dataSourceFor(kind)?.project(resource) ?? {};
 
   return { ...Object.fromEntries(Object.entries(projected).filter(([, v]) => scalar(v))), ...base };
 }
 
+/** A resource the workload uses, as a row: its own fields when it was read, plus how it's used. */
+export function projectRelatedRow(related: RelatedResource, namespace: string, now = Date.now()): QueryRow {
+  const usedAs = related.usedAs.join('; ');
+
+  if (related.missing) {
+    return {
+      id: `${ related.kind }/${ namespace }/${ related.name }`, kind: related.kind, name: related.name, namespace, age: '', unhealthy: true, health: 'Missing', status: 'Missing', usedAs
+    };
+  }
+  if (!related.resource) {
+    // A Secret: only the name the pod template gives; Dashboard never reads it.
+    return {
+      id: `${ related.kind }/${ namespace }/${ related.name }`, kind: related.kind, name: related.name, namespace, age: '', unhealthy: false, health: 'Healthy', status: 'Referenced', usedAs
+    };
+  }
+
+  return { ...projectRow(related.kind, related.resource, now), usedAs };
+}
+
+/** Why a Query can't run, checked before any request; undefined when it can. */
+export function querySpecProblem({
+  kind, labelSelector, namespace, relatedKind, relatedName
+}: { kind: string; labelSelector?: string; namespace?: string; relatedKind?: string; relatedName?: string }): string | undefined {
+  if (relatedKind || relatedName) {
+    const kinds = kind.split(',').map((k) => k.trim()).filter(Boolean);
+    const unknown = kinds.filter((k) => !(RELATED_KINDS as readonly string[]).includes(k));
+
+    if (!WORKLOAD_TYPES[relatedKind ?? ''] || !NAME.test(relatedName ?? '') || !NAME.test(namespace ?? '')) {
+      return 'relatedKind must be Deployment, StatefulSet or DaemonSet, with relatedName and namespace';
+    }
+
+    return !kinds.length || unknown.length ? `kind must be one or more of ${ RELATED_KINDS.join(', ') } when relatedKind is set` : undefined;
+  }
+  if (kind === 'Secret') {
+    return 'Secrets can only be listed by name through relatedKind, never read';
+  }
+
+  return QUERY_TYPES[kind] ? listSpecProblem({ kind: 'Pod', labelSelector }) : listSpecProblem({ kind, labelSelector });
+}
+
+async function listForQuery(get: ClusterGet, kind: string, namespace: string | undefined, labelSelector: string | undefined) {
+  const type = QUERY_TYPES[kind];
+
+  return type ? (await listType(get, type, namespace, labelSelector)).map((resource) => ({ kind, resource })) : listResources(get, {
+    kind, namespace, labelSelector
+  });
+}
+
+async function listRelated(get: ClusterGet, kinds: string[], namespace: string, relatedKind: string, relatedName: string) {
+  const need = (k: string) => kinds.includes(k);
+  const list = async(on: boolean, type: string) => (on ? (await get(type, namespace))?.data ?? [] : []);
+  const [workload, pods, services, ingresses, claims, configMaps] = await Promise.all([
+    get(WORKLOAD_TYPES[relatedKind], `${ namespace }/${ relatedName }`),
+    list(need('Pod'), 'pod'),
+    list(need('Service') || need('Ingress'), 'service'),
+    list(need('Ingress'), 'networking.k8s.io.ingress'),
+    list(need('PersistentVolumeClaim'), 'persistentvolumeclaim'),
+    list(need('ConfigMap'), 'configmap'),
+  ]);
+
+  return relatedResources({
+    workload, pods, services, ingresses, claims, configMaps
+  }, kinds);
+}
+
 /** Runs a Query with the user's session every `every` seconds while its component is mounted. */
 export function createQueryResolver(get: ClusterGet): QueryResolver {
   return ({
-    kind, namespace, labelSelector, onlyUnhealthy, every
+    kind, namespace, labelSelector, onlyUnhealthy, every, relatedKind, relatedName
   }) => {
     const rows = shallowRef<QueryRow[]>();
-    const error = ref<string | undefined>(listSpecProblem({ kind, labelSelector }));
+    const error = ref<string | undefined>(querySpecProblem({
+      kind, labelSelector, namespace, relatedKind, relatedName
+    }));
 
     if (error.value) {
       return { rows, error };
     }
+    const related = !!relatedKind;
+    const kinds = kind.split(',').map((k) => k.trim()).filter(Boolean);
 
     async function run() {
       try {
-        const listed = await listResources(get, {
-          kind, namespace: namespace || undefined, labelSelector
-        });
         const now = Date.now();
+        const projected = related ? (await listRelated(get, kinds, namespace as string, relatedKind as string, relatedName as string)).map((r) => projectRelatedRow(r, namespace as string, now)) : (await listForQuery(get, kind, namespace || undefined, labelSelector)).map(({ kind: itemKind, resource }) => projectRow(itemKind, resource, now));
 
-        rows.value = listed
-          .map(({ kind: itemKind, resource }) => projectRow(itemKind, resource, now))
+        rows.value = projected
           .filter((row) => !onlyUnhealthy || row.unhealthy)
           .sort((a, b) => String(a.namespace).localeCompare(String(b.namespace)) || String(a.kind).localeCompare(String(b.kind)) || String(a.name).localeCompare(String(b.name)))
           .slice(0, MAX_ROWS);

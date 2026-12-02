@@ -39,6 +39,8 @@ a2uiDemo:
     adjustLabel: What should change?
     adjustPlaceholder: 'For example: add the resource map, or drop the memory tile'
     adjustButton: Ask for the change
+    replyChanged: 'The model:'
+    replyUnchanged: 'The view didn''t change. The model said:'
     preview: 'Preview on {name}'
     save: Save it
     savedDraft:
@@ -73,6 +75,8 @@ a2uiDemo:
       usage: CPU and memory
       map: Resource map
       pods: Pods table
+      storageConfig: Storage and config table
+      volumeMeters: Volume meters
       unhealthyWorkloads: Unhealthy workloads
       unhealthyPods: Unhealthy pods table
   query:

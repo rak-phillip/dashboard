@@ -236,14 +236,8 @@
       "description": "A small live tile with the current total CPU or memory of a workload's pods (or one pod) and a sparkline of it. Dashboard samples metrics.k8s.io itself, with the user's permissions, every few seconds from when the view opens, and shows the containers' limit (or request) as a dashed line. You never pass numbers to it: metrics-server keeps no history, so the line starts when the user opens the view. Use one tile per metric, for example a CPU and a memory tile side by side in a Row.",
       "properties": {
         "kind": {
-          "type": "string",
-          "enum": [
-            "Deployment",
-            "StatefulSet",
-            "DaemonSet",
-            "Pod"
-          ],
-          "description": "What to measure."
+          "description": "Deployment, StatefulSet, DaemonSet, Pod. In a template bind it to /context/kind.",
+          "$ref": "common_types.json#/$defs/DynamicString"
         },
         "namespace": {
           "$ref": "common_types.json#/$defs/DynamicString",
@@ -308,13 +302,8 @@
       "description": "A live map of what a workload is made of: the Ingresses and Services that route to it, its Pods, and the PVCs, Secrets and ConfigMaps its pod template uses, in columns with connecting lines, each with its health and a link to its page. Dashboard builds and refreshes it from the cluster itself; you only name the workload. Use it when the user asks what an app is made of, or which part of an app is broken, and in templates (bind namespace and name to /context/namespace and /context/name).",
       "properties": {
         "kind": {
-          "type": "string",
-          "enum": [
-            "Deployment",
-            "StatefulSet",
-            "DaemonSet"
-          ],
-          "description": "The workload's kind."
+          "description": "Deployment, StatefulSet, DaemonSet. In a template bind it to /context/kind.",
+          "$ref": "common_types.json#/$defs/DynamicString"
         },
         "namespace": {
           "$ref": "common_types.json#/$defs/DynamicString",
@@ -341,11 +330,11 @@
     },
     "Query": {
       "type": "object",
-      "description": "A live query Dashboard runs itself, with the user's permissions, every few seconds, writing the results to the data model path bound to rows (for example {\"@path\": \"/data/pods\"}). It draws nothing unless it fails. Use it whenever a table or list should stay current, especially in views the user may save or turn into a template: bind a DataTable's ChildList template to the same path instead of copying rows from a tool into the data model. Each row is flat: id, kind, name, namespace, age, health (\"Healthy\" or \"Unhealthy\"), unhealthy (boolean, for TableRow highlight), plus for workloads ready, desired, available, image; for pods phase, ready, restarts, node, image, reason; for services type, ports. At most 50 rows.",
+      "description": "A live query Dashboard runs itself, with the user's permissions, every few seconds, writing the results to the data model path bound to rows (for example {\"@path\": \"/data/pods\"}). It draws nothing unless it fails. Use it whenever a table or list should stay current, especially in views the user may save or turn into a template: bind a DataTable's (or List's) ChildList template to the same path instead of copying rows from a tool into the data model. Select rows by label (namespace, labelSelector) or by relationship (relatedKind and relatedName: what one workload is made of: its pods, the Services that select it, the Ingresses that reach those Services, and the PersistentVolumeClaims, ConfigMaps and Secrets its pod template uses). Each row is flat: id, kind, name, namespace, age, health (\"Healthy\", \"Unhealthy\" or \"Missing\"), unhealthy (boolean, for TableRow highlight), plus for workloads ready, desired, available, image; for pods phase, ready, restarts, node, image, reason; for services type, ports; for ingresses hosts, className; for PersistentVolumeClaims status, capacity, storageClass, accessModes, volume; for ConfigMaps keys (a count) and keyNames (never values); for Secrets only status \"Referenced\" (never read). Related rows also have usedAs, for example \"volume data at /data\" or \"envFrom\", and a referenced resource that doesn't exist has status and health \"Missing\". At most 50 rows.",
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Deployment, StatefulSet, DaemonSet, Workload (all three), Pod, Service, or a kind listed under \"Extension resources\"."
+          "description": "Deployment, StatefulSet, DaemonSet, Workload (all three), Pod, Service, Ingress, PersistentVolumeClaim, ConfigMap, or a kind listed under \"Extension resources\". With relatedKind, one or more of Pod, Service, Ingress, PersistentVolumeClaim, ConfigMap and Secret, comma-separated, for example \"PersistentVolumeClaim,ConfigMap,Secret\"."
         },
         "namespace": {
           "$ref": "common_types.json#/$defs/DynamicString",
@@ -354,6 +343,14 @@
         "labelSelector": {
           "$ref": "common_types.json#/$defs/DynamicString",
           "description": "Optional equality terms, comma-separated, for example \"app=orders\". Bind it to /context/podSelector in a template to query the page workload's pods."
+        },
+        "relatedKind": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Select resources by their relationship to one workload instead of by label: Deployment, StatefulSet or DaemonSet. Needs relatedName and namespace. In a template bind it to /context/kind."
+        },
+        "relatedName": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The workload's name, with relatedKind. In a template bind it to /context/name (and namespace to /context/namespace)."
         },
         "onlyUnhealthy": {
           "type": "boolean",

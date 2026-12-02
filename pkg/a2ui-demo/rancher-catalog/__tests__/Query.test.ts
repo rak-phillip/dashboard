@@ -81,3 +81,24 @@ describe('query in an agent surface', () => {
     expect(cells(wrapper).map((r) => r[0])).toStrictEqual(['orders-a', 'orders-c']);
   });
 });
+
+describe('query by relationship', () => {
+  it('asks the host for what one workload uses', async() => {
+    const resolver = jest.fn(() => ({ rows: shallowRef<QueryRow[] | undefined>([]), error: ref<string>() }));
+    const { session } = mountSession({ catalogs: [rancherVueCatalog, dashboardVueCatalog], provide: { store, [QUERY_KEY as symbol]: resolver as QueryResolver } });
+
+    session.process([...createSurface({}), ...updateComponents([
+      {
+        id: 'root', component: 'Column', children: ['claims']
+      },
+      {
+        id: 'claims', component: 'Query', '@catalogId': DASHBOARD_CATALOG_ID, kind: 'PersistentVolumeClaim,ConfigMap,Secret', namespace: 'a2ui-demo', relatedKind: 'Deployment', relatedName: 'navidrome', rows: { '@path': '/data/claims' }
+      },
+    ])]);
+    await nextTick();
+
+    expect(resolver).toHaveBeenCalledWith({
+      kind: 'PersistentVolumeClaim,ConfigMap,Secret', namespace: 'a2ui-demo', labelSelector: undefined, onlyUnhealthy: false, every: undefined, relatedKind: 'Deployment', relatedName: 'navidrome'
+    });
+  });
+});

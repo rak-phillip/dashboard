@@ -57,26 +57,41 @@ export function listSpecProblem({ kind, labelSelector }: ListSpec): string | und
 export async function listResources(get: ClusterGet, { kind, namespace, labelSelector }: ListSpec): Promise<{ kind: string; resource: Record<string, any> }[]> {
   const listed = listableType(kind);
   const targets: [string, string][] = kind === 'Workload' ? Object.entries(WORKLOAD_TYPES) : (listed ? [[kind, listed]] : []);
-  const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
-  const parsed = terms.map((term) => term.match(SELECTOR_TERM));
-
   const problem = listSpecProblem({ kind, labelSelector });
 
   if (problem) {
     throw new Error(problem);
   }
 
-  const query = parsed.map((match) => `filter=${ encodeURIComponent(`metadata.labels[${ match?.[1] }]=${ match?.[2] }`) }`).join('&');
-  const path = `${ namespace ? encodeURIComponent(namespace) : '' }${ query ? `?${ query }` : '' }`;
+  const path = listPath(namespace, labelSelector);
   const fetched = await Promise.all(targets.map(async([targetKind, type]) => {
     const found: Record<string, any>[] = (await get(type, path))?.data ?? [];
 
-    return found
-      .filter((r) => (!namespace || r?.metadata?.namespace === namespace) && (!terms.length || matchesSelector(r.metadata?.labels, terms.join(','))))
-      .map((resource) => ({ kind: targetKind, resource }));
+    return found.filter((r) => listMatches(r, namespace, labelSelector)).map((resource) => ({ kind: targetKind, resource }));
   }));
 
   return fetched.flat();
+}
+
+// Steve ignores labelSelector (gap log P9): filter on the server by label, then check again here.
+function listPath(namespace: string | undefined, labelSelector: string | undefined): string {
+  const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
+  const query = terms.map((term) => term.match(SELECTOR_TERM)).map((match) => `filter=${ encodeURIComponent(`metadata.labels[${ match?.[1] }]=${ match?.[2] }`) }`).join('&');
+
+  return `${ namespace ? encodeURIComponent(namespace) : '' }${ query ? `?${ query }` : '' }`;
+}
+
+function listMatches(resource: Record<string, any>, namespace: string | undefined, labelSelector: string | undefined): boolean {
+  const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
+
+  return (!namespace || resource?.metadata?.namespace === namespace) && (!terms.length || matchesSelector(resource.metadata?.labels, terms.join(',')));
+}
+
+/** One Steve type in a namespace (or all), filtered by equality label terms; for kinds only a Query lists. */
+export async function listType(get: ClusterGet, type: string, namespace: string | undefined, labelSelector: string | undefined): Promise<Record<string, any>[]> {
+  const found: Record<string, any>[] = (await get(type, listPath(namespace, labelSelector)))?.data ?? [];
+
+  return found.filter((r) => listMatches(r, namespace, labelSelector));
 }
 
 /**

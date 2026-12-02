@@ -336,7 +336,8 @@ function composePrompt(compose) {
   const placement = clusterWide ? [
     '- It is about the whole cluster, not one resource: don\'t bind to /context. Use a Query with no namespace (onlyUnhealthy when the user wants problems) feeding a DataTable template, a ResourceList of kind Workload (groupBy "namespace" for a cross-namespace overview), or ResourceSummary rows only through those. Keep it to one Section the width of the page.',
   ] : [
-    `- Build one surface with createSurface. It renders with /context = {"kind", "type", "name", "namespace", "podSelector"} for whichever ${ compose.kind } is open. Bind everything resource-specific to /context: ResourceSummary kind/name/namespace, Query namespace and labelSelector (/context/podSelector), ResourceMap and UsageSparkline namespace and name. The user's namespace below is only the sample's.`,
+    `- Build one surface with createSurface. It renders with /context = {"kind", "type", "name", "namespace", "podSelector"} for whichever ${ compose.kind } is open. Bind everything resource-specific to /context: ResourceSummary kind/name/namespace, Query namespace and labelSelector (/context/podSelector), ResourceMap and UsageSparkline kind (/context/kind), namespace and name. The user's namespace below is only the sample's.`,
+    '- For what this workload is made of (its storage, config, Services or Ingresses), use a Query with relatedKind /context/kind, relatedName /context/name and namespace /context/namespace, and kind set to the related kinds, for example "PersistentVolumeClaim,ConfigMap,Secret". Show the rows with a DataTable template (cells such as name, kind, status, capacity, usedAs), or put a VolumeUsage per claim with a List or Row template over a PersistentVolumeClaim query (claim {"@path": "name"}, namespace {"@path": "namespace"}).',
     ...(compose.location === 'workloadCard' ? ['- It is a small card (about a third of the page wide) under Dashboard\'s own title "Composed": no Section with a title, no tables, no resource map. A Column with a ResourceSummary and at most two compact live figures (UsageSparkline, VolumeUsage) or one short Text.'] : []),
   ];
 
@@ -350,6 +351,7 @@ function composePrompt(compose) {
     '- You may call read-only tools on the sample to see what such a resource typically has, but the view describes what to look at, not what you found.',
     `- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic.${ compose.location === 'workloadCard' ? '' : ' Title the top Section with the view\'s name.' }`,
     '- After rendering, reply in one or two sentences saying what the view shows. When the user asks for a change, redraw the whole surface with createSurface.',
+    '- If the catalog can\'t express what the user asked for as a live template (for example, no component or query can select the resources they mean), don\'t render a partial or static substitute. Leave the surface unchanged and reply in one or two sentences: what you couldn\'t build and which capability is missing. The user sees your reply.',
   ].join('\n');
 }
 

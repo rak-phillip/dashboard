@@ -495,23 +495,23 @@ export const PALETTE: PaletteItem[] = [
   {
     key:   'usage',
     where: 'resource',
-    build: (scope) => [
+    build: () => [
       {
         id: 'usage', component: 'Row', children: ['cpu', 'memory']
       },
       dash({
-        id: 'cpu', component: 'UsageSparkline', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), metric: 'cpu', title: 'CPU', weight: 1
+        id: 'cpu', component: 'UsageSparkline', kind: ctx('kind'), namespace: ctx('namespace'), name: ctx('name'), metric: 'cpu', title: 'CPU', weight: 1
       }),
       dash({
-        id: 'memory', component: 'UsageSparkline', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), metric: 'memory', title: 'Memory', weight: 1
+        id: 'memory', component: 'UsageSparkline', kind: ctx('kind'), namespace: ctx('namespace'), name: ctx('name'), metric: 'memory', title: 'Memory', weight: 1
       }),
     ]
   },
   {
     key:   'map',
     where: 'resource',
-    build: (scope) => [dash({
-      id: 'map', component: 'ResourceMap', kind: scope.kind, namespace: ctx('namespace'), name: ctx('name'), title: 'What it is made of'
+    build: () => [dash({
+      id: 'map', component: 'ResourceMap', kind: ctx('kind'), namespace: ctx('namespace'), name: ctx('name'), title: 'What it is made of'
     })]
   },
   {
@@ -529,6 +529,42 @@ export const PALETTE: PaletteItem[] = [
       }),
       dash({
         id: 'podsRow', component: 'TableRow', cells: [{ '@path': 'name' }, { '@path': 'ready' }, { '@path': 'restarts' }, { '@path': 'age' }], highlight: { '@path': 'unhealthy' }
+      }),
+    ]
+  },
+  {
+    key:   'storageConfig',
+    where: 'resource',
+    build: () => [
+      dash({
+        id: 'storageConfig', component: 'Section', title: 'Storage and config', type: 'secondary', children: ['storageConfigQuery', 'storageConfigTable']
+      }),
+      dash({
+        id: 'storageConfigQuery', component: 'Query', kind: 'PersistentVolumeClaim,ConfigMap,Secret', namespace: ctx('namespace'), relatedKind: ctx('kind'), relatedName: ctx('name'), rows: { '@path': '/data/storageConfigQuery' }
+      }),
+      dash({
+        id: 'storageConfigTable', component: 'DataTable', columns: ['Name', 'Kind', 'Status', 'Capacity', 'Used as'], emptyText: 'No volumes, ConfigMaps or Secrets', children: { componentId: 'storageConfigRow', path: '/data/storageConfigQuery' }
+      }),
+      dash({
+        id: 'storageConfigRow', component: 'TableRow', cells: [{ '@path': 'name' }, { '@path': 'kind' }, { '@path': 'status' }, { '@path': 'capacity' }, { '@path': 'usedAs' }], highlight: { '@path': 'unhealthy' }
+      }),
+    ]
+  },
+  {
+    key:   'volumeMeters',
+    where: 'resource',
+    build: () => [
+      dash({
+        id: 'volumes', component: 'Section', title: 'Volumes', type: 'secondary', children: ['volumesQuery', 'volumesList']
+      }),
+      dash({
+        id: 'volumesQuery', component: 'Query', kind: 'PersistentVolumeClaim', namespace: ctx('namespace'), relatedKind: ctx('kind'), relatedName: ctx('name'), rows: { '@path': '/data/volumesQuery' }
+      }),
+      {
+        id: 'volumesList', component: 'List', children: { componentId: 'volumeMeter', path: '/data/volumesQuery' }
+      },
+      dash({
+        id: 'volumeMeter', component: 'VolumeUsage', namespace: { '@path': 'namespace' }, claim: { '@path': 'name' }, title: { '@path': 'name' }
       }),
     ]
   },

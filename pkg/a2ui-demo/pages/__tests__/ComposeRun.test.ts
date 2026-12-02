@@ -25,16 +25,19 @@ const mockUpdateDraft = jest.fn((id: string, input: Record<string, unknown>) => 
 }));
 const mockPublish = jest.fn((view: Record<string, unknown>) => Promise.resolve({ ...view, draft: undefined }));
 let mockCompose: (() => unknown) | undefined;
+let mockOnEvent: ((event: unknown) => void) | undefined;
+const mockBusy = ref(false);
 
 const mockQuery: Record<string, string> = {};
 
 jest.mock('vue-router', () => ({ useRoute: () => ({ query: mockQuery, params: { cluster: 'local' } }) }));
 jest.mock('../../live/use-relay-conversation', () => ({
-  useRelayConversation: (options: { compose?: () => unknown }) => {
+  useRelayConversation: (options: { compose?: () => unknown; onEvent?: (event: unknown) => void }) => {
     mockCompose = options.compose;
+    mockOnEvent = options.onEvent;
 
     return {
-      live: { turnCount: ref(0), failure: ref() }, busy: ref(false), status: ref(''), ask: mockAsk, surfaceMessages: mockSurface
+      live: { turnCount: ref(0), failure: ref() }, busy: mockBusy, status: ref(''), ask: mockAsk, surfaceMessages: mockSurface
     };
   },
 }));
@@ -305,6 +308,60 @@ describe('composeRun editing a draft', () => {
     const wrapper = await mountRun();
 
     expect({ warning: wrapper.find('[data-testid="a2ui-compose-draft-missing"]').exists(), preview: wrapper.findComponent(TemplatePreview).exists() }).toStrictEqual({ warning: true, preview: false });
+  });
+});
+
+describe('composeRun model reply', () => {
+  beforeEach(() => {
+    delete mockQuery.location;
+    delete mockQuery.draft;
+    delete mockQuery.sample;
+    mockSurface.value = [];
+    mockBusy.value = false;
+    mockAsk.mockReset();
+  });
+
+  // Ask, let the model reply with text, optionally redraw, then finish.
+  async function askAndReply(wrapper: Awaited<ReturnType<typeof mountRun>>, text: string, redraw?: unknown[]) {
+    wrapper.findAllComponents(LabeledInput).find((i) => i.attributes('data-testid') === 'a2ui-compose-describe')?.vm.$emit('update:value', 'Add a table for Storage and Configs');
+    await nextTick();
+    await wrapper.find('form').trigger('submit');
+    mockBusy.value = true;
+    await nextTick();
+    mockOnEvent?.({ type: 'text', text });
+    if (redraw) {
+      mockSurface.value = redraw;
+    }
+    mockBusy.value = false;
+    await nextTick();
+  }
+
+  it('shows why the model could not make the change', async() => {
+    const wrapper = await mountRun();
+
+    await askAndReply(wrapper, 'No query can list the ConfigMaps a Deployment uses.');
+    const banner = wrapper.find('[data-testid="a2ui-compose-reply"]');
+
+    expect({ text: banner.attributes('label'), color: banner.attributes('color') }).toStrictEqual({ text: '%a2uiDemo.compose.replyUnchanged% No query can list the ConfigMaps a Deployment uses.', color: 'warning' });
+  });
+
+  it('shows what the model built when the view changed', async() => {
+    const wrapper = await mountRun();
+
+    await askAndReply(wrapper, 'Added a pods table.', bound);
+
+    expect(wrapper.find('[data-testid="a2ui-compose-reply"]').attributes('color')).toBe('info');
+  });
+
+  it('clears the last reply when a new request starts', async() => {
+    const wrapper = await mountRun();
+
+    await askAndReply(wrapper, 'First answer.');
+    wrapper.findAllComponents(LabeledInput).find((i) => i.attributes('data-testid') === 'a2ui-compose-describe')?.vm.$emit('update:value', 'Again');
+    await nextTick();
+    await wrapper.find('form').trigger('submit');
+
+    expect(wrapper.find('[data-testid="a2ui-compose-reply"]').exists()).toBe(false);
   });
 });
 

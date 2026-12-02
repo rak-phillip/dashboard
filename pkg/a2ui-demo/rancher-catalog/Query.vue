@@ -14,6 +14,8 @@ const props = defineProps<{
   labelSelector?: string;
   onlyUnhealthy?: boolean;
   every?: number;
+  relatedKind?: string;
+  relatedName?: string;
   rows?: unknown;
 }>();
 
@@ -21,7 +23,7 @@ const emit = defineEmits<{ 'update:rows': [rows: QueryRow[]] }>();
 
 const { t } = useI18n(useStore());
 const query = props.kind ? useQuery()?.({
-  kind: props.kind, namespace: props.namespace || undefined, labelSelector: props.labelSelector, onlyUnhealthy: props.onlyUnhealthy === true, every: props.every
+  kind: props.kind, namespace: props.namespace || undefined, labelSelector: props.labelSelector, onlyUnhealthy: props.onlyUnhealthy === true, every: props.every, relatedKind: props.relatedKind || undefined, relatedName: props.relatedName || undefined
 }) : undefined;
 
 watch(() => query?.rows.value, (rows) => {
