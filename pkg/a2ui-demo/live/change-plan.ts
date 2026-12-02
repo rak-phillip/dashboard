@@ -1,4 +1,5 @@
 import type { JsonPatchOperation } from '../replay/readiness-patch';
+import { parseQuantity } from '../host/usage-metrics';
 import { RESOURCE_TYPES, reviewCopy } from './cluster-tools';
 import { ownedBy, REVISION_ANNOTATION, revisionOf } from './workload-history';
 
@@ -9,14 +10,15 @@ type Json = Record<string, any>;
  * and a value; Dashboard builds the RFC 6902 operations from the live object,
  * so no path or value the model writes reaches the patch unvalidated.
  */
-export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas', 'targetPort', 'strategy', 'mountVolume'] as const;
+export const CHANGE_KINDS = ['image', 'readinessProbePort', 'replicas', 'targetPort', 'strategy', 'mountVolume', 'resources'] as const;
 export type ChangeKind = typeof CHANGE_KINDS[number];
 
 export type ChangeRejection =
   | 'notObject' | 'wrongKind' | 'wrongTarget' | 'unknownChange' | 'unknownContainer'
   | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged'
   | 'unsupportedChange' | 'unknownPort' | 'invalidRevision' | 'revisionNotFound'
-  | 'invalidStrategy' | 'unknownVolume' | 'invalidMountPath' | 'mountPathInUse';
+  | 'invalidStrategy' | 'unknownVolume' | 'invalidMountPath' | 'mountPathInUse'
+  | 'unknownResource' | 'invalidQuantity' | 'requestAboveLimit';
 
 export interface ChangeTarget {
   kind: string;
@@ -27,6 +29,8 @@ export interface ChangeTarget {
   port?: string;
   /** The pod volume, for mountVolume. */
   volume?: string;
+  /** requests.cpu, requests.memory, limits.cpu or limits.memory, for resources. */
+  resource?: string;
 }
 
 export type ChangePlan =
@@ -65,7 +69,7 @@ function integer(value: unknown): number | undefined {
 }
 
 /** Accepts the generic context and the original `review_patch` readiness context. */
-function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown; port?: unknown; volume?: unknown } {
+function normalize(context: Json): { change?: unknown; container?: unknown; value?: unknown; port?: unknown; volume?: unknown; resource?: unknown } {
   if (context.change === undefined && context.readinessProbePort !== undefined) {
     return {
       change: 'readinessProbePort', container: context.container, value: context.readinessProbePort
@@ -73,7 +77,7 @@ function normalize(context: Json): { change?: unknown; container?: unknown; valu
   }
 
   return {
-    change: context.change, container: context.container, value: context.value, port: context.port, volume: context.volume
+    change: context.change, container: context.container, value: context.value, port: context.port, volume: context.volume, resource: context.resource
   };
 }
 
@@ -115,7 +119,7 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
 
   const ctx = context as Json;
   const {
-    change, container, value, port, volume
+    change, container, value, port, volume, resource
   } = normalize(ctx);
 
   if (!RESOURCE_TYPES[live.kind] || ctx.kind !== live.kind) {
@@ -144,6 +148,9 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
   }
   if (change === 'mountVolume') {
     return planMount(live, container, volume, value);
+  }
+  if (change === 'resources') {
+    return planResources(live, container, resource, value);
   }
 
   if (change === 'targetPort') {
@@ -393,6 +400,74 @@ function planMount(live: Json, container: unknown, volume: unknown, value: unkno
       op: 'add', path: base, value: [mount]
     }],
     guards:          guardsFor(live),
+    resourceVersion: live.metadata?.resourceVersion,
+    before:          reviewCopy(live),
+  };
+}
+
+const RESOURCE_KEYS = ['requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory'];
+const CPU_QUANTITY = /^(\d{1,6}m|\d{1,3}(\.\d{1,3})?)$/;
+const MEMORY_QUANTITY = /^\d{1,7}(Ki|Mi|Gi|k|M|G)?$/;
+const MAX_CORES = 64;
+const MAX_BYTES = 256 * 1024 ** 3;
+
+/**
+ * Sets one container's CPU or memory request or limit (right-sizing). A request may not exceed
+ * the limit already set, nor a limit fall below the request, which Kubernetes would refuse anyway.
+ */
+function planResources(live: Json, container: unknown, resource: unknown, value: unknown): ChangePlan {
+  const containers: Json[] = live.spec?.template?.spec?.containers ?? [];
+  const index = container === undefined || container === '' ? (containers.length === 1 ? 0 : -1) : containers.findIndex((c) => c.name === container);
+
+  if (index < 0) {
+    return { ok: false, reason: 'unknownContainer' };
+  }
+  const key = String(resource ?? '');
+
+  if (!RESOURCE_KEYS.includes(key)) {
+    return { ok: false, reason: 'unknownResource' };
+  }
+
+  const [field, metric] = key.split('.') as ['requests' | 'limits', 'cpu' | 'memory'];
+  const to = String(value ?? '').trim();
+  const amount = parseQuantity(to, metric);
+
+  if (!(metric === 'cpu' ? CPU_QUANTITY : MEMORY_QUANTITY).test(to) || !amount || amount > (metric === 'cpu' ? MAX_CORES : MAX_BYTES)) {
+    return { ok: false, reason: 'invalidQuantity' };
+  }
+
+  const resources: Json | undefined = containers[index].resources;
+  const from = resources?.[field]?.[metric];
+  const other = parseQuantity(resources?.[field === 'requests' ? 'limits' : 'requests']?.[metric], metric);
+
+  if (from !== undefined && parseQuantity(from, metric) === amount) {
+    return { ok: false, reason: 'unchanged' };
+  }
+  if (other !== undefined && (field === 'requests' ? amount > other : amount < other)) {
+    return { ok: false, reason: 'requestAboveLimit' };
+  }
+
+  const base = `/spec/template/spec/containers/${ index }/resources`;
+  const operation: JsonPatchOperation = !resources ? {
+    op: 'add', path: base, value: { [field]: { [metric]: to } }
+  } : !resources[field] ? {
+    op: 'add', path: `${ base }/${ field }`, value: { [metric]: to }
+  } : {
+    op: from === undefined ? 'add' : 'replace', path: `${ base }/${ field }/${ metric }`, value: to
+  };
+
+  return {
+    ok:     true,
+    change: 'resources',
+    target: {
+      ...targetOf(live), container: containers[index].name, resource: key
+    },
+    from:       from ?? 'not set',
+    to,
+    operations: [operation],
+    guards:     guardsFor(live, from === undefined ? [] : [{
+      op: 'test', path: `${ base }/${ field }/${ metric }`, value: from
+    }]),
     resourceVersion: live.metadata?.resourceVersion,
     before:          reviewCopy(live),
   };

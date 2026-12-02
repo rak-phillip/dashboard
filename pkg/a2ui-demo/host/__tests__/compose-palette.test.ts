@@ -139,7 +139,7 @@ describe('moveComponent', () => {
 
 describe('palette', () => {
   it('offers layout and live resource components for a workload template', () => {
-    expect(paletteFor(resourceScope).map((i) => i.key)).toStrictEqual(['section', 'row', 'text', 'status', 'usage', 'map', 'pods', 'storageConfig', 'volumeMeters', 'timeline']);
+    expect(paletteFor(resourceScope).map((i) => i.key)).toStrictEqual(['section', 'row', 'text', 'status', 'usage', 'map', 'pods', 'storageConfig', 'volumeMeters', 'sizing', 'timeline']);
   });
 
   it('offers layout and cluster-wide components for the whole cluster', () => {

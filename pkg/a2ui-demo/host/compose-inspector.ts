@@ -574,6 +574,43 @@ export const PALETTE: PaletteItem[] = [
     ]
   },
   {
+    key:   'sizing',
+    where: 'resource',
+    build: () => [
+      dash({
+        id: 'sizing', component: 'Section', title: 'Right-sizing', type: 'secondary', children: ['sizingNote', 'sizingQuery', 'sizingTable']
+      }),
+      {
+        id: 'sizingNote', component: 'Text', variant: 'caption', text: 'Per pod, from the busiest pod, since this view opened (requests and limits are set per pod, so these are not totals). metrics-server keeps no history, so treat each suggestion as a hint, not a sizing; watch it under real load first.'
+      },
+      dash({
+        id: 'sizingQuery', component: 'Query', kind: 'Sizing', namespace: ctx('namespace'), relatedKind: ctx('kind'), relatedName: ctx('name'), rows: { '@path': '/data/sizingQuery' }
+      }),
+      dash({
+        id: 'sizingTable', component: 'DataTable', columns: ['Container', 'Now (busiest pod)', 'Peak', 'Request / limit per pod', 'Advice'], emptyText: 'No containers', children: { componentId: 'sizingRow', path: '/data/sizingQuery' }
+      }),
+      dash({
+        id: 'sizingRow', component: 'TableRow', cells: [{ '@path': 'label' }, { '@path': 'usage' }, { '@path': 'peak' }, { '@path': 'current' }, { '@path': 'advice' }], highlight: { '@path': 'unhealthy' }, showActions: { '@path': 'canApply' }, actions: ['sizingApply']
+      }),
+      {
+        id:        'sizingApply',
+        component: 'Button',
+        child:     'sizingApplyLabel',
+        action:    {
+          event: {
+            name:    'review_change',
+            context: {
+              kind: ctx('kind'), namespace: ctx('namespace'), name: ctx('name'), change: 'resources', container: { '@path': 'container' }, resource: { '@path': 'resource' }, value: { '@path': 'suggested' }
+            }
+          }
+        }
+      },
+      {
+        id: 'sizingApplyLabel', component: 'Text', text: 'Review'
+      },
+    ]
+  },
+  {
     key:   'timeline',
     where: 'resource',
     kinds: ['Deployment'],

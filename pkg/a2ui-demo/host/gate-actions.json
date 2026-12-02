@@ -6,15 +6,17 @@
       "kind": "the resource kind, for example \"Deployment\", or \"Service\" for a targetPort change",
       "namespace": "the resource's namespace",
       "name": "the resource name",
-      "change": "exactly one of \"image\", \"readinessProbePort\", \"replicas\", \"targetPort\", \"strategy\", \"mountVolume\"",
+      "change": "exactly one of \"image\", \"readinessProbePort\", \"replicas\", \"targetPort\", \"strategy\", \"mountVolume\", \"resources\"",
       "container": "the container name; leave it out for replicas, targetPort and strategy",
       "port": "targetPort only: the Service port's name or number when it has more than one",
-      "value": "{\"@path\": <the same path as the TextField holding the new value>}; for strategy \"Recreate\" or \"RollingUpdate\", for mountVolume the mount path",
-      "volume": "mountVolume only: the pod volume to mount, by its name in the pod spec"
+      "value": "{\"@path\": <the same path as the TextField holding the new value>}; for strategy \"Recreate\" or \"RollingUpdate\", for mountVolume the mount path, for resources a quantity such as \"250m\" or \"256Mi\"",
+      "volume": "mountVolume only: the pod volume to mount, by its name in the pod spec",
+      "resource": "resources only: \"requests.cpu\", \"requests.memory\", \"limits.cpu\" or \"limits.memory\""
     },
     "rules": [
-      "Dashboard can change exactly six things, one per button: \"image\" (a container's image, for example a tag that does not exist), \"readinessProbePort\" (a container's HTTP readiness probe port), \"replicas\" (a Deployment's or StatefulSet's replica count), \"targetPort\" (a Service port's targetPort), \"strategy\" (a Deployment's update strategy, Recreate or RollingUpdate) and \"mountVolume\" (mount a pod volume no container mounts, at a path in one container).",
+      "Dashboard can change exactly seven things, one per button: \"image\" (a container's image, for example a tag that does not exist), \"readinessProbePort\" (a container's HTTP readiness probe port), \"replicas\" (a Deployment's or StatefulSet's replica count), \"targetPort\" (a Service port's targetPort), \"strategy\" (a Deployment's update strategy, Recreate or RollingUpdate) \"mountVolume\" (mount a pod volume no container mounts, at a path in one container) and \"resources\" (one container's CPU or memory request or limit).",
       "For strategy, prefer Recreate when a ReadWriteOnce volume sits behind a RollingUpdate Deployment, and say it means a short outage on every rollout. For mountVolume, prefill the path the app most likely writes to and say the user should check it against the app's docs; mounting changes nothing already written to the container's own filesystem.",
+      "For resources, bind value to a Sizing Query row's suggested field rather than writing a number: you can't read usage yourself, so a quantity you write is a guess and you must say so. metrics-server keeps no history, so even the suggestion is a hint from what the view has seen, not a sizing. A request can't exceed the limit.",
       "Show a TextField bound to its own path under /proposal (for example /proposal/probe_port or /proposal/target_port; never share a path between two fixes), variant \"number\" for ports and replicas, prefilled with your suggested value, next to the Button.",
       "Only suggest an image you have evidence exists (for example the tag the workload ran before, or one another workload in the namespace uses); otherwise say which tag to use is the user's call and still prefill your best guess.",
       "Describe the fix, never the patch itself: Dashboard shows the real diff when the user presses the button.",

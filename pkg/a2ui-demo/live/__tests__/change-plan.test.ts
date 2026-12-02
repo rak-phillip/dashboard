@@ -146,3 +146,66 @@ describe('planWorkloadChange', () => {
     }, daemonSet)).toStrictEqual({ ok: false, reason: 'notScalable' });
   });
 });
+
+describe('planWorkloadChange resources', () => {
+  const deployment = (resources?: Record<string, any>) => ({
+    kind:     'Deployment',
+    metadata: {
+      name: 'orders', namespace: 'a2ui-demo', resourceVersion: '7'
+    },
+    spec: {
+      template: {
+        spec: {
+          containers: [{
+            name: 'orders', image: 'nginx', ...(resources ? { resources } : {})
+          }]
+        }
+      }
+    },
+  });
+  const ask = (resource: string, value: string) => ({
+    kind: 'Deployment', namespace: 'a2ui-demo', name: 'orders', change: 'resources', container: 'orders', resource, value
+  });
+
+  it('adds a resources block when the container has none', () => {
+    const plan = planWorkloadChange(ask('requests.cpu', '100m'), deployment());
+
+    expect(plan.ok && plan.operations).toStrictEqual([{
+      op: 'add', path: '/spec/template/spec/containers/0/resources', value: { requests: { cpu: '100m' } }
+    }]);
+  });
+
+  it('adds requests next to existing limits', () => {
+    const plan = planWorkloadChange(ask('requests.memory', '64Mi'), deployment({ limits: { memory: '128Mi' } }));
+
+    expect(plan.ok && plan.operations).toStrictEqual([{
+      op: 'add', path: '/spec/template/spec/containers/0/resources/requests', value: { memory: '64Mi' }
+    }]);
+  });
+
+  it('replaces an existing request and guards the old value', () => {
+    const plan = planWorkloadChange(ask('requests.cpu', '100m'), deployment({ requests: { cpu: '50m' } }));
+
+    expect(plan.ok && [plan.operations, plan.guards.at(-1), plan.from]).toStrictEqual([
+      [{
+        op: 'replace', path: '/spec/template/spec/containers/0/resources/requests/cpu', value: '100m'
+      }],
+      {
+        op: 'test', path: '/spec/template/spec/containers/0/resources/requests/cpu', value: '50m'
+      },
+      '50m',
+    ]);
+  });
+
+  it.each([
+    ['a request above the limit', 'requests.memory', '256Mi', { limits: { memory: '128Mi' } }, 'requestAboveLimit'],
+    ['a limit below the request', 'limits.cpu', '50m', { requests: { cpu: '100m' } }, 'requestAboveLimit'],
+    ['the same amount written differently', 'requests.cpu', '0.1', { requests: { cpu: '100m' } }, 'unchanged'],
+    ['a field that is not a request or limit', 'requests.storage', '1Gi', undefined, 'unknownResource'],
+    ['a memory unit on CPU', 'requests.cpu', '100Mi', undefined, 'invalidQuantity'],
+    ['zero', 'requests.memory', '0', undefined, 'invalidQuantity'],
+    ['an absurd amount', 'limits.cpu', '500', undefined, 'invalidQuantity'],
+  ])('refuses %s', (_, resource, value, resources, reason) => {
+    expect(planWorkloadChange(ask(resource, value), deployment(resources))).toStrictEqual({ ok: false, reason });
+  });
+});

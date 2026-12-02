@@ -78,6 +78,7 @@ a2uiDemo:
       storageConfig: Storage and config table
       volumeMeters: Volume meters
       timeline: Change timeline
+      sizing: Right-sizing
       unhealthyWorkloads: Unhealthy workloads
       unhealthyPods: Unhealthy pods table
   emptyState:
@@ -186,6 +187,7 @@ a2uiDemo:
       targetPort: 'Service {namespace}/{name}, port {port}: target port {from} → {to}'
       strategy: 'Deployment {namespace}/{name}: update strategy {from} → {to}'
       mountVolume: '{kind} {namespace}/{name}, container {container}: mount volume {volume} at {to}'
+      resources: '{kind} {namespace}/{name}, container {container}: {resource} {from} → {to}'
       rollback: 'Deployment {namespace}/{name}: roll back from revision {from} to revision {to} (its pod template is replaced with the one revision {to} kept)'
     conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
     forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
@@ -209,6 +211,9 @@ a2uiDemo:
       unknownVolume: The pod spec has no volume with the name the agent gave.
       invalidMountPath: Enter an absolute path inside the container, such as /uploads.
       mountPathInUse: That path is already used by, or overlaps, another mount in this container.
+      unknownResource: Dashboard can set only a container's CPU or memory request or limit.
+      invalidQuantity: 'Enter a Kubernetes quantity: CPU such as 250m or 1.5, memory such as 256Mi or 1Gi.'
+      requestAboveLimit: A request can't be more than the container's limit, and a limit can't be less than its request. Change the other one first.
       revisionNotFound: Kubernetes no longer keeps that revision of this Deployment, so there is nothing to roll back to.
   extension:
     rejected: 'The extension that provides this action rejected it: {detail}.'

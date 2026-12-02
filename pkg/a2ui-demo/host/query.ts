@@ -5,6 +5,7 @@ import type { QueryResolver, QueryRow } from '../rancher-catalog/live-query';
 import { isUnhealthy, listResources, listSpecProblem, listType } from './resource-list';
 import { dataSourceFor } from './extensions';
 import { RELATED_KINDS, relatedResources, type RelatedResource } from '../live/related-resources';
+import { sizingRows, type SizingPeak } from './right-sizing';
 
 type Json = Record<string, any>;
 
@@ -176,6 +177,9 @@ export function projectHistoryRows(history: WorkloadHistory, now = Date.now()): 
 export function querySpecProblem({
   kind, labelSelector, namespace, relatedKind, relatedName
 }: { kind: string; labelSelector?: string; namespace?: string; relatedKind?: string; relatedName?: string }): string | undefined {
+  if (kind === 'Sizing') {
+    return WORKLOAD_TYPES[relatedKind ?? ''] && NAME.test(relatedName ?? '') && NAME.test(namespace ?? '') ? undefined : 'kind Sizing needs relatedKind Deployment, StatefulSet or DaemonSet, relatedName and namespace';
+  }
   if (kind === 'Change') {
     return relatedKind === 'Deployment' && NAME.test(relatedName ?? '') && NAME.test(namespace ?? '') ? undefined : 'kind Change needs relatedKind Deployment, relatedName and namespace';
   }
@@ -222,7 +226,7 @@ async function listRelated(get: ClusterGet, kinds: string[], namespace: string, 
 }
 
 /** Runs a Query with the user's session every `every` seconds while its component is mounted. */
-export function createQueryResolver(get: ClusterGet): QueryResolver {
+export function createQueryResolver(get: ClusterGet, podMetrics?: (namespace: string) => Promise<Json[]>): QueryResolver {
   return ({
     kind, namespace, labelSelector, onlyUnhealthy, every, relatedKind, relatedName
   }) => {
@@ -235,12 +239,24 @@ export function createQueryResolver(get: ClusterGet): QueryResolver {
       return { rows, error };
     }
     const related = !!relatedKind;
+    const peaks = new Map<string, SizingPeak>();
     const kinds = kind.split(',').map((k) => k.trim()).filter(Boolean);
 
     async function run() {
       try {
         const now = Date.now();
 
+        if (kind === 'Sizing') {
+          if (!podMetrics) {
+            throw new Error('Usage metrics are not available here');
+          }
+          const [workload, metrics] = await Promise.all([get(WORKLOAD_TYPES[relatedKind as string], `${ namespace }/${ relatedName }`), podMetrics(namespace as string)]);
+
+          rows.value = sizingRows(workload, metrics, peaks, now).filter((row) => !onlyUnhealthy || row.unhealthy);
+          error.value = undefined;
+
+          return;
+        }
         if (kind === 'Change') {
           const deployment = await get(WORKLOAD_TYPES.Deployment, `${ namespace }/${ relatedName }`);
           const history = projectHistoryRows(await loadWorkloadHistory(get, namespace as string, deployment), now);

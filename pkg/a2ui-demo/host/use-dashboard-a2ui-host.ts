@@ -33,7 +33,7 @@ export type Validation = 'pending' | 'valid' | 'invalid';
 export type EditableValues = Record<string, string | number>;
 
 // Rejections that a different value fixes; the others (wrong target, unknown change) need the agent.
-const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged', 'invalidRevision', 'revisionNotFound', 'invalidStrategy', 'invalidMountPath', 'mountPathInUse'];
+const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged', 'invalidRevision', 'revisionNotFound', 'invalidStrategy', 'invalidMountPath', 'mountPathInUse', 'invalidQuantity', 'requestAboveLimit'];
 
 export interface DashboardA2uiHostOptions {
   /**
@@ -76,7 +76,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   provideUsage(createUsageResolver(client.get, client.podMetrics));
   provideVolume(createVolumeResolver(client.get, client.nodeStats));
   provideResourceMap(createResourceMapResolver(client.get));
-  provideQuery(createQueryResolver(client.get));
+  provideQuery(createQueryResolver(client.get, client.podMetrics));
 
   // What SecretFields hold: read when a Secret is built, cleared after the create.
   const secretValues = createSecretValues();
