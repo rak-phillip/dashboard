@@ -14,6 +14,7 @@ import { checkTemplate, contextForList, contextForResource } from '../host/view-
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
 import TemplatePreview from './TemplatePreview.vue';
+import ComponentInspector from './ComponentInspector.vue';
 
 type Json = Record<string, any>;
 
@@ -73,10 +74,33 @@ const {
 const started = computed(() => live.turnCount.value > 0);
 const description = ref('');
 const revision = ref(0);
+const editedMessages = shallowRef<unknown[]>();
+const undoStack = shallowRef<unknown[][]>([]);
+const activeMessages = computed(() => editedMessages.value ?? surfaceMessages.value);
 
 watch(surfaceMessages, () => {
+  editedMessages.value = undefined;
+  undoStack.value = [];
+});
+
+watch(activeMessages, () => {
   revision.value++;
 });
+
+function applyInspectorEdit(next: unknown[]) {
+  undoStack.value = [...undoStack.value, activeMessages.value];
+  editedMessages.value = next;
+}
+
+function undoInspectorEdit() {
+  if (!undoStack.value.length) {
+    return;
+  }
+  const previous = undoStack.value[undoStack.value.length - 1];
+
+  undoStack.value = undoStack.value.slice(0, -1);
+  editedMessages.value = previous;
+}
 
 function draft() {
   const text = description.value.trim();
@@ -89,11 +113,11 @@ function draft() {
 
 // A tab or card must bind to /context and never name the sample; cluster-wide views have no single resource.
 const check = computed(() => {
-  if (!surfaceMessages.value.length) {
+  if (!activeMessages.value.length) {
     return undefined;
   }
 
-  return isClusterWide.value ? { ok: true as const } : (sampleContext.value ? checkTemplate(surfaceMessages.value, sampleContext.value) : undefined);
+  return isClusterWide.value ? { ok: true as const } : (sampleContext.value ? checkTemplate(activeMessages.value, sampleContext.value) : undefined);
 });
 const checkProblem = computed(() => {
   const c = check.value;
@@ -106,7 +130,7 @@ const checkProblem = computed(() => {
 });
 
 const titled = computed(() => {
-  const components = surfaceMessages.value.flatMap((m) => (m as { updateComponents?: { components?: { title?: unknown }[] } })?.updateComponents?.components ?? []);
+  const components = activeMessages.value.flatMap((m) => (m as { updateComponents?: { components?: { title?: unknown }[] } })?.updateComponents?.components ?? []);
 
   return String(components.find((c) => typeof c.title === 'string' && c.title.trim())?.title ?? '');
 });
@@ -142,7 +166,7 @@ async function save(publish: boolean) {
   saveError.value = undefined;
   try {
     const input = {
-      namespace: sample.value.metadata.namespace, title: title.value.trim(), source: 'Compose', messages: [...surfaceMessages.value], pins: pinsFor()
+      namespace: sample.value.metadata.namespace, title: title.value.trim(), source: 'Compose', messages: [...activeMessages.value], pins: pinsFor()
     };
     const view = publish ? await host.views.save(input) : host.views.saveDraft(input);
 
@@ -232,7 +256,7 @@ const locationOptions = LOCATIONS.map((value) => {
     </section>
 
     <section
-      v-if="surfaceMessages.length && previewContext"
+      v-if="activeMessages.length && previewContext"
       class="step"
     >
       <h3>{{ isClusterWide ? 3 : 4 }}. {{ location === 'clusterDashboard' ? t('a2uiDemo.compose.previewClusterDashboard') : location === 'workloadsPanel' ? t('a2uiDemo.compose.previewPanel') : t('a2uiDemo.compose.preview', { name: sample?.metadata?.name }, true) }}</h3>
@@ -253,15 +277,22 @@ const locationOptions = LOCATIONS.map((value) => {
         </div>
         <TemplatePreview
           :key="`${ sampleId }:${ revision }`"
-          :messages="surfaceMessages"
+          :messages="activeMessages"
           :context="previewContext"
           :host="host"
         />
       </div>
+      <ComponentInspector
+        :messages="activeMessages"
+        :catalogs="host.catalogs"
+        :can-undo="undoStack.length > 0"
+        @update="applyInspectorEdit"
+        @undo="undoInspectorEdit"
+      />
     </section>
 
     <section
-      v-if="surfaceMessages.length"
+      v-if="activeMessages.length"
       class="step"
     >
       <h3>{{ isClusterWide ? 4 : 5 }}. {{ t('a2uiDemo.compose.save') }}</h3>

@@ -4,6 +4,7 @@ import { RcButton } from '@components/RcButton';
 import { LabeledInput } from '@components/Form/LabeledInput';
 import ComposeRun from '../ComposeRun.vue';
 import TemplatePreview from '../TemplatePreview.vue';
+import ComponentInspector from '../ComponentInspector.vue';
 
 const deployments = [
   {
@@ -36,7 +37,7 @@ jest.mock('../../host', () => ({
   A2uiHostDialogs:      { template: '<div />' },
   DEMO_INGRESS_DOMAIN:  'example',
   createClusterClient:  () => ({ get: () => Promise.resolve({ data: deployments }) }),
-  useDashboardA2uiHost: () => ({ views: { saveDraft: mockSaveDraft, save: mockSave } }),
+  useDashboardA2uiHost: () => ({ catalogs: [], views: { saveDraft: mockSaveDraft, save: mockSave } }),
 }));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -179,6 +180,35 @@ describe('composeRun', () => {
     await button(wrapper, 'a2ui-compose-save-draft')?.trigger('click');
 
     expect({ compose: mockCompose?.(), pins: mockSaveDraft.mock.calls[0]?.[0]?.pins }).toStrictEqual({ compose: { location: 'clusterDashboard', kind: 'Cluster' }, pins: { clusterDashboard: true } });
+  });
+
+  it('applies inspector edits to the preview and undo restores the prior snapshot', async() => {
+    const wrapper = await mountRun();
+
+    mockSurface.value = bound;
+    await nextTick();
+
+    const edited = [{
+      version:          '1.0',
+      updateComponents: {
+        surfaceId:  's',
+        components: [{
+          id: 'root', component: 'Section', title: 'Renamed Health', children: []
+        }, {
+          id: 'sum', component: 'ResourceSummary', name: { '@path': '/context/name' }
+        }]
+      }
+    }];
+
+    wrapper.findComponent(ComponentInspector).vm.$emit('update', edited);
+    await nextTick();
+    const afterEdit = (wrapper.findComponent(TemplatePreview).props('messages') as any[])?.[0]?.updateComponents?.components?.[0]?.title;
+
+    wrapper.findComponent(ComponentInspector).vm.$emit('undo');
+    await nextTick();
+    const afterUndo = (wrapper.findComponent(TemplatePreview).props('messages') as any[])?.[0]?.updateComponents?.components?.[0]?.title;
+
+    expect({ afterEdit, afterUndo }).toStrictEqual({ afterEdit: 'Renamed Health', afterUndo: 'Health' });
   });
 });
 

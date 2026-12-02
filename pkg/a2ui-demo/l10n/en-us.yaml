@@ -49,6 +49,17 @@ a2uiDemo:
       workloadCard: 'Published "{title}". It now shows in the Composed card of every {kind} for everyone who can read the shared views.'
       workloadsPanel: 'Published "{title}". It now shows above the Workloads list for everyone who can read the shared views.'
       clusterDashboard: 'Published "{title}". It now shows on the Cluster Dashboard for everyone who can read the shared views.'
+  inspector:
+    title: Adjust properties without the model
+    subtitle: Edits are validated against the catalog schema and update the preview live.
+    outline: Components
+    undo: Undo
+    moveUp: Up
+    moveDown: Down
+    remove: Remove
+    defaultOption: (default)
+    noFields: This component has no editable top-level properties.
+    boundNote: Bound to live context or query data (read-only here so template bindings stay intact).
   query:
     unavailable: Live queries aren't available in this view.
     failed: 'This live list could not be refreshed ({detail}).'

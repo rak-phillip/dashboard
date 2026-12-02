@@ -1,0 +1,348 @@
+import dashboardCatalog from '../rancher-catalog/dashboard-catalog.json';
+import { useA2uiSession, type VueCatalog } from '../a2ui-vue';
+import { applyRenderBatch } from '../live/render-batch';
+
+export type JsonObject = Record<string, any>;
+
+export type InspectorFieldKind = 'string' | 'enum' | 'boolean' | 'number' | 'stringList';
+
+export interface InspectorField {
+  name: string;
+  kind: InspectorFieldKind;
+  options?: string[];
+  required: boolean;
+  description?: string;
+}
+
+export interface ComponentTreeNode {
+  id: string;
+  component: string;
+  depth: number;
+  label: string;
+  parentId?: string;
+  childIndex?: number;
+  siblingCount?: number;
+  props: JsonObject;
+}
+
+const SKIP_PROPS = new Set([
+  'id',
+  'component',
+  '@catalogId',
+  '@accessibility',
+  'children',
+  'child',
+  'actions',
+  'rows',
+  'cells',
+  'tabs',
+  'options',
+  'value',
+  'action',
+]);
+
+// Basic Catalog components are defined in web_core's Zod schemas rather than JSON Schema;
+// this small map exposes their editable top-level properties alongside dashboard-catalog.json.
+const BASIC_FIELDS: Record<string, InspectorField[]> = {
+  Text: [
+    {
+      name: 'text', kind: 'string', required: true, description: 'Text content.'
+    },
+    {
+      name: 'variant', kind: 'enum', options: ['h1', 'h2', 'h3', 'h4', 'h5', 'body', 'caption'], required: false, description: 'Text style.'
+    },
+    {
+      name: 'weight', kind: 'number', required: false, description: 'Flex weight inside a Row or Column.'
+    },
+  ],
+  Column: [
+    {
+      name: 'justify', kind: 'enum', options: ['start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'], required: false
+    },
+    {
+      name: 'align', kind: 'enum', options: ['start', 'center', 'end', 'stretch'], required: false
+    },
+    {
+      name: 'weight', kind: 'number', required: false
+    },
+  ],
+  Row: [
+    {
+      name: 'justify', kind: 'enum', options: ['start', 'center', 'end', 'spaceBetween', 'spaceAround', 'spaceEvenly', 'stretch'], required: false
+    },
+    {
+      name: 'align', kind: 'enum', options: ['start', 'center', 'end', 'stretch'], required: false
+    },
+    {
+      name: 'weight', kind: 'number', required: false
+    },
+  ],
+  List: [
+    {
+      name: 'direction', kind: 'enum', options: ['vertical', 'horizontal'], required: false
+    },
+    {
+      name: 'align', kind: 'enum', options: ['start', 'center', 'end', 'stretch'], required: false
+    },
+    {
+      name: 'weight', kind: 'number', required: false
+    },
+  ],
+  Card: [{
+    name: 'weight', kind: 'number', required: false
+  }],
+  Button: [
+    {
+      name: 'variant', kind: 'enum', options: ['default', 'primary', 'borderless'], required: false
+    },
+    {
+      name: 'weight', kind: 'number', required: false
+    },
+  ],
+  Divider: [{
+    name: 'axis', kind: 'enum', options: ['horizontal', 'vertical'], required: false
+  }],
+};
+
+/** True when a property value is an A2UI dynamic binding (@path or @call) rather than a literal. */
+export function isBinding(value: unknown): value is { '@path'?: string; '@call'?: string } {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && ('@path' in value || '@call' in value);
+}
+
+/** Human-readable label for a binding object, such as "/context/name". */
+export function formatBinding(value: { '@path'?: string; '@call'?: string }): string {
+  if (typeof value['@path'] === 'string') {
+    return value['@path'];
+  }
+  if (typeof value['@call'] === 'string') {
+    return `${ value['@call'] }(…)`;
+  }
+
+  return JSON.stringify(value);
+}
+
+/**
+ * Generates editable inspector fields for a component type from dashboard-catalog.json
+ * (or the Basic Catalog descriptor map).
+ */
+export function fieldsForComponent(componentType: string): InspectorField[] {
+  const catalogComponents = (dashboardCatalog as { components?: Record<string, JsonObject> }).components ?? {};
+  const schema = catalogComponents[componentType];
+
+  if (!schema) {
+    return BASIC_FIELDS[componentType] ?? [];
+  }
+
+  const required = new Set<string>(Array.isArray(schema.required) ? schema.required : []);
+  const properties: Record<string, JsonObject> = schema.properties ?? {};
+  const fields: InspectorField[] = [];
+
+  for (const [name, prop] of Object.entries(properties)) {
+    if (SKIP_PROPS.has(name)) {
+      continue;
+    }
+
+    const ref = typeof prop.$ref === 'string' ? prop.$ref : '';
+    const base = {
+      name, required: required.has(name), description: typeof prop.description === 'string' ? prop.description : undefined
+    };
+
+    if (Array.isArray(prop.enum) && prop.enum.every((v: unknown) => typeof v === 'string')) {
+      fields.push({
+        ...base, kind: 'enum', options: prop.enum
+      });
+    } else if (prop.type === 'boolean' || ref.endsWith('/DynamicBoolean')) {
+      fields.push({ ...base, kind: 'boolean' });
+    } else if (prop.type === 'number' || prop.type === 'integer' || ref.endsWith('/DynamicNumber')) {
+      fields.push({ ...base, kind: 'number' });
+    } else if (prop.type === 'array' && prop.items?.type === 'string') {
+      fields.push({ ...base, kind: 'stringList' });
+    } else if (prop.type === 'string' || ref.endsWith('/DynamicString')) {
+      fields.push({ ...base, kind: 'string' });
+    }
+  }
+
+  return fields;
+}
+
+function summarizeComponent(comp: JsonObject): string {
+  const type = String(comp.component ?? 'Component');
+  const candidates = [comp.title, comp.text, comp.metric, comp.kind, comp.name, comp.claim];
+
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) {
+      const trimmed = value.trim();
+
+      return `${ type } · ${ trimmed.length > 28 ? `${ trimmed.slice(0, 27) }…` : trimmed }`;
+    }
+  }
+
+  return type;
+}
+
+/** Walks the surface's components from root into a flat, indented outline for the inspector. */
+export function buildComponentTree(messages: readonly unknown[]): ComponentTreeNode[] {
+  const byId = new Map<string, JsonObject>();
+
+  for (const message of messages) {
+    const list = (message as { updateComponents?: { components?: JsonObject[] } })?.updateComponents?.components;
+
+    if (Array.isArray(list)) {
+      for (const comp of list) {
+        if (typeof comp?.id === 'string') {
+          byId.set(comp.id, comp);
+        }
+      }
+    }
+  }
+
+  if (!byId.size) {
+    return [];
+  }
+
+  const visited = new Set<string>();
+  const nodes: ComponentTreeNode[] = [];
+
+  const visit = (id: string, depth: number, parentId?: string, childIndex?: number, siblingCount?: number) => {
+    if (visited.has(id)) {
+      return;
+    }
+    const comp = byId.get(id);
+
+    if (!comp) {
+      return;
+    }
+    visited.add(id);
+    nodes.push({
+      id,
+      component: String(comp.component ?? 'Component'),
+      depth,
+      label:     summarizeComponent(comp),
+      parentId,
+      childIndex,
+      siblingCount,
+      props:     comp,
+    });
+
+    if (Array.isArray(comp.children)) {
+      const ids = comp.children.filter((c: unknown): c is string => typeof c === 'string');
+
+      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length));
+    } else if (comp.children && typeof comp.children === 'object' && typeof comp.children.componentId === 'string') {
+      visit(comp.children.componentId, depth + 1, id);
+    }
+
+    if (typeof comp.child === 'string') {
+      visit(comp.child, depth + 1, id);
+    }
+
+    if (Array.isArray(comp.actions)) {
+      const ids = comp.actions.filter((c: unknown): c is string => typeof c === 'string');
+
+      ids.forEach((childId, index) => visit(childId, depth + 1, id, index, ids.length));
+    }
+  };
+
+  if (byId.has('root')) {
+    visit('root', 0);
+  }
+  for (const id of byId.keys()) {
+    if (!visited.has(id)) {
+      visit(id, 0);
+    }
+  }
+
+  return nodes;
+}
+
+function cloneMessages(messages: readonly unknown[]): JsonObject[] {
+  return JSON.parse(JSON.stringify(messages));
+}
+
+function findLastComponent(messages: JsonObject[], id: string): JsonObject | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const list = messages[i]?.updateComponents?.components;
+
+    if (Array.isArray(list)) {
+      const found = list.find((c: JsonObject) => c?.id === id);
+
+      if (found) {
+        return found;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/** Returns a new message list with one property updated (or deleted when value is undefined). */
+export function updateComponentProp(messages: readonly unknown[], id: string, prop: string, value: unknown): unknown[] {
+  const next = cloneMessages(messages);
+  const target = findLastComponent(next, id);
+
+  if (!target) {
+    return next;
+  }
+
+  if (value === undefined) {
+    delete target[prop];
+  } else {
+    target[prop] = value;
+  }
+
+  return next;
+}
+
+/** Reorders a child inside a parent component's array children list. */
+export function moveChildComponent(messages: readonly unknown[], parentId: string, fromIndex: number, toIndex: number): unknown[] {
+  const next = cloneMessages(messages);
+  const parent = findLastComponent(next, parentId);
+
+  if (!parent || !Array.isArray(parent.children)) {
+    return next;
+  }
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= parent.children.length || toIndex >= parent.children.length || fromIndex === toIndex) {
+    return next;
+  }
+
+  const [moved] = parent.children.splice(fromIndex, 1);
+
+  parent.children.splice(toIndex, 0, moved);
+
+  return next;
+}
+
+/** Removes a non-root component from its parent's children array and from updateComponents. */
+export function removeComponent(messages: readonly unknown[], id: string, parentId?: string): unknown[] {
+  if (id === 'root') {
+    return cloneMessages(messages);
+  }
+
+  const next = cloneMessages(messages);
+
+  if (parentId) {
+    const parent = findLastComponent(next, parentId);
+
+    if (parent && Array.isArray(parent.children)) {
+      parent.children = parent.children.filter((c: unknown) => c !== id);
+    }
+  }
+
+  for (const message of next) {
+    const list = message?.updateComponents?.components;
+
+    if (Array.isArray(list)) {
+      message.updateComponents.components = list.filter((c: JsonObject) => c?.id !== id);
+    }
+  }
+
+  return next;
+}
+
+/** Validates an edited message list against web_core using the host's catalogs. */
+export function validateEditedMessages(messages: readonly unknown[], catalogs: readonly VueCatalog[]): string[] {
+  const session = useA2uiSession({ catalogs });
+  const errors = applyRenderBatch(session, [...messages]);
+
+  return errors.map((e) => `${ e.code }: ${ e.message }`);
+}
