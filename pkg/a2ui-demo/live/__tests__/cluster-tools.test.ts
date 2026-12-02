@@ -185,6 +185,7 @@ describe('createClusterTools', () => {
         replicas:  {
           desired: 3, ready: 0, updated: 3, available: 0
         },
+        rollout:    'complete',
         healthy:    false,
         conditions: [{
           type: 'Available', status: 'False', reason: 'MinimumReplicasUnavailable', message: 'no'

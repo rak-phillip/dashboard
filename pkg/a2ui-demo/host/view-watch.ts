@@ -128,9 +128,9 @@ export function watchTargets(messages: unknown[]): WatchTarget[] {
 
 function stateLabel(kind: string, resource: Json): string {
   if (kind in WORKLOAD_TYPES) {
-    const { replicas } = trimWorkloadSummary(resource, kind);
+    const { replicas, rollout } = trimWorkloadSummary(resource, kind);
 
-    return `${ replicas.ready }/${ replicas.desired } ready`;
+    return `${ replicas.ready }/${ replicas.desired } ready${ rollout === 'stalled' ? ' · rollout stalled' : '' }`;
   }
   const source = dataSourceFor(kind);
 

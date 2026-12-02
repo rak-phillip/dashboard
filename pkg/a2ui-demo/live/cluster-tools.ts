@@ -78,20 +78,60 @@ export function trimWorkload(raw: Json) {
   };
 }
 
-export function trimWorkloadSummary(raw: Json, fallbackKind?: string) {
+// A rollout that hasn't finished and hasn't moved for this long is stuck, well before Kubernetes'
+// own progress deadline (10 minutes by default) marks it Progressing=False (gap log A56).
+export const ROLLOUT_STALL_SECONDS = 90;
+
+export type RolloutState = 'complete' | 'progressing' | 'paused' | 'stalled';
+
+/**
+ * Whether a Deployment's rollout is done, moving, paused or stuck. A stuck rollout can leave every
+ * old pod ready, so readiness alone calls it healthy: a broken probe patched in place keeps the old
+ * ReplicaSet at 3/3 while the new pod never becomes ready.
+ */
+export function rolloutState(raw: Json, now = Date.now()): RolloutState {
+  const status = raw.status ?? {};
+  const progressing = (status.conditions ?? []).find((c: Json) => c.type === 'Progressing');
+
+  if (raw.spec?.paused || progressing?.reason === 'DeploymentPaused') {
+    return 'paused';
+  }
+  if (progressing?.status === 'False') {
+    return 'stalled';
+  }
+  if (raw.metadata?.generation !== undefined && (status.observedGeneration ?? 0) < raw.metadata.generation) {
+    return 'progressing';
+  }
+  const desired = raw.spec?.replicas ?? 0;
+  const updated = status.updatedReplicas ?? 0;
+  const incomplete = updated < desired || (status.replicas ?? 0) > updated || (status.unavailableReplicas ?? 0) > 0;
+
+  if (!incomplete) {
+    return 'complete';
+  }
+  const lastProgress = Date.parse(progressing?.lastUpdateTime ?? '');
+
+  return !Number.isNaN(lastProgress) && now - lastProgress > ROLLOUT_STALL_SECONDS * 1000 ? 'stalled' : 'progressing';
+}
+
+export function trimWorkloadSummary(raw: Json, fallbackKind?: string, now = Date.now()) {
   const desired = raw.spec?.replicas ?? raw.status?.desiredNumberScheduled ?? 0;
   const ready = raw.status?.readyReplicas ?? raw.status?.numberReady ?? 0;
   const updated = raw.status?.updatedReplicas ?? raw.status?.updatedNumberScheduled ?? 0;
   const available = raw.status?.availableReplicas ?? raw.status?.numberAvailable ?? 0;
+  const kind = raw.kind ?? fallbackKind;
+  // Only Deployments report rollout progress; StatefulSets and DaemonSets have no progress condition.
+  const rollout = kind === 'Deployment' ? rolloutState(raw, now) : undefined;
 
   return {
-    kind:      raw.kind ?? fallbackKind,
+    kind,
     name:      raw.metadata?.name,
     namespace: raw.metadata?.namespace,
     replicas:  {
       desired, ready, updated, available
     },
-    healthy:    desired === 0 ? true : (ready >= desired && available >= desired),
+    rollout,
+    healthy:    rollout === 'stalled' ? false : desired === 0 ? true : (ready >= desired && available >= desired),
     conditions: raw.status?.conditions?.map((c: Json) => ({
       type: c.type, status: c.status, reason: c.reason, message: c.message?.slice(0, MAX_MESSAGE)
     })),

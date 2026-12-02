@@ -54,7 +54,7 @@ export function projectRow(kind: string, resource: Json, now = Date.now()): Quer
     const summary = trimWorkloadSummary(resource, kind);
 
     return {
-      ...base, ready: `${ summary.replicas.ready }/${ summary.replicas.desired }`, desired: summary.replicas.desired, available: summary.replicas.available, image: String(resource.spec?.template?.spec?.containers?.[0]?.image ?? '')
+      ...base, ready: `${ summary.replicas.ready }/${ summary.replicas.desired }`, desired: summary.replicas.desired, available: summary.replicas.available, rollout: summary.rollout ?? '', image: String(resource.spec?.template?.spec?.containers?.[0]?.image ?? '')
     };
   }
   if (kind === 'Pod') {
