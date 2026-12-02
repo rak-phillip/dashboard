@@ -3,7 +3,7 @@ import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import type { ActionPayload } from '@a2ui/web_core/state';
 import {
-  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, provideResourceMap, provideUsage, provideVolume, rancherVueCatalog
+  createSecretValues, dashboardVueCatalog, provideLiveResourceStatus, provideResourceList, provideSecretValues, provideQuery, provideResourceMap, provideUsage, provideVolume, rancherVueCatalog
 } from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy, WORKLOAD_TYPES } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
@@ -18,6 +18,7 @@ import { createResourceListResolver } from './resource-list';
 import { createUsageResolver } from './usage-metrics';
 import { createVolumeResolver } from './volume-usage';
 import { createResourceMapResolver } from './resource-map';
+import { createQueryResolver } from './query';
 import { browserDrafts, createSavedViews } from './saved-views';
 import {
   a2uiRegistry, actionFor, dataSourceFor, notifyWrite, type A2uiActionExtension, type A2uiCreate, type A2uiFieldChange, type A2uiLookup
@@ -75,6 +76,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   provideUsage(createUsageResolver(client.get, client.podMetrics));
   provideVolume(createVolumeResolver(client.get, client.nodeStats));
   provideResourceMap(createResourceMapResolver(client.get));
+  provideQuery(createQueryResolver(client.get));
 
   // What SecretFields hold: read when a Secret is built, cleared after the create.
   const secretValues = createSecretValues();

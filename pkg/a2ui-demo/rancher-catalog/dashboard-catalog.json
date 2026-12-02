@@ -338,6 +338,40 @@
         "namespace",
         "name"
       ]
+    },
+    "Query": {
+      "type": "object",
+      "description": "A live query Dashboard runs itself, with the user's permissions, every few seconds, writing the results to the data model path bound to rows (for example {\"@path\": \"/data/pods\"}). It draws nothing unless it fails. Use it whenever a table or list should stay current, especially in views the user may save or turn into a template: bind a DataTable's ChildList template to the same path instead of copying rows from a tool into the data model. Each row is flat: id, kind, name, namespace, age, health (\"Healthy\" or \"Unhealthy\"), unhealthy (boolean, for TableRow highlight), plus for workloads ready, desired, available, image; for pods phase, ready, restarts, node, image, reason; for services type, ports. At most 50 rows.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Deployment, StatefulSet, DaemonSet, Workload (all three), Pod, Service, or a kind listed under \"Extension resources\"."
+        },
+        "namespace": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional namespace. Omit for every namespace; bind it to /context/namespace in a template."
+        },
+        "labelSelector": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "Optional equality terms, comma-separated, for example \"app=orders\". Bind it to /context/podSelector in a template to query the page workload's pods."
+        },
+        "onlyUnhealthy": {
+          "type": "boolean",
+          "description": "When true, keep only rows that aren't healthy."
+        },
+        "every": {
+          "type": "number",
+          "description": "Seconds between runs, at least 10. Defaults to 15."
+        },
+        "rows": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Where Dashboard writes the rows: always a binding, for example {\"@path\": \"/data/pods\"}."
+        }
+      },
+      "required": [
+        "kind",
+        "rows"
+      ]
     }
   }
 }

@@ -1,4 +1,7 @@
 a2uiDemo:
+  query:
+    unavailable: Live queries aren't available in this view.
+    failed: 'This live list could not be refreshed ({detail}).'
   map:
     column:
       ingress: Ingress

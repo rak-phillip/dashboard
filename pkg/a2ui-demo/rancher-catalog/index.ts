@@ -15,6 +15,7 @@ import TableRow from './TableRow.vue';
 import UsageSparkline from './UsageSparkline.vue';
 import VolumeUsage from './VolumeUsage.vue';
 import ResourceMap from './ResourceMap.vue';
+import Query from './Query.vue';
 import TextField from './TextField.vue';
 import Tabs from './Tabs.vue';
 import dashboardCatalogDocument from './dashboard-catalog.json';
@@ -44,7 +45,7 @@ export const dashboardSchemaCatalog = Catalog.fromJson(dashboardCatalogDocument,
 export const DASHBOARD_CATALOG_ID = dashboardSchemaCatalog.id;
 
 export const dashboardVueCatalog = defineVueCatalog(dashboardSchemaCatalog, {
-  ResourceSummary, ResourceList, CodeBlock, Section, SecretField, DataTable, TableRow, UsageSparkline, VolumeUsage, ResourceMap
+  ResourceSummary, ResourceList, CodeBlock, Section, SecretField, DataTable, TableRow, UsageSparkline, VolumeUsage, ResourceMap, Query
 });
 
 export {
@@ -67,3 +68,6 @@ export {
 export {
   RESOURCE_MAP_KEY, provideResourceMap, useResourceMap, type LiveResourceMap, type ResourceMapQuery, type ResourceMapResolver
 } from './live-map';
+export {
+  QUERY_KEY, provideQuery, useQuery, type LiveQuery, type QueryRequest, type QueryResolver, type QueryRow
+} from './live-query';
