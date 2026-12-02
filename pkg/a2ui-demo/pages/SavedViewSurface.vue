@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import A2uiWatchToggle from '../host/A2uiWatchToggle.vue';
 import { computed, ref, shallowRef } from 'vue';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
@@ -119,6 +120,7 @@ applyRenderBatch(session, props.view.messages);
         </p>
       </div>
       <div class="view-actions">
+        <A2uiWatchToggle :view="view" />
         <RcButton
           v-if="interacted"
           variant="secondary"
@@ -256,6 +258,7 @@ applyRenderBatch(session, props.view.messages);
 
 .view-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 

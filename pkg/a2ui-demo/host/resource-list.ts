@@ -9,9 +9,9 @@ const SELECTOR_TERM = /^([A-Za-z0-9][-A-Za-z0-9_./]{0,252})=([-A-Za-z0-9_.]{0,63
 const LISTABLE_TYPES: Record<string, string> = { ...RESOURCE_TYPES, Pod: 'pod' };
 
 // Core kinds, or a kind an extension registered a data source for.
-const listableType = (kind: string) => LISTABLE_TYPES[kind] ?? dataSourceFor(kind)?.type;
+export const listableType = (kind: string) => LISTABLE_TYPES[kind] ?? dataSourceFor(kind)?.type;
 
-function isUnhealthy(resource: Record<string, any>, kind: string): boolean {
+export function isUnhealthy(resource: Record<string, any>, kind: string): boolean {
   if (kind in WORKLOAD_TYPES) {
     return !trimWorkloadSummary(resource, kind).healthy;
   }
@@ -32,6 +32,53 @@ function isUnhealthy(resource: Record<string, any>, kind: string): boolean {
   return false;
 }
 
+export interface ListSpec {
+  kind: string;
+  namespace?: string;
+  labelSelector?: string;
+}
+
+/**
+ * Lists the resources a ResourceList shows, unfiltered by health. Steve ignores `labelSelector`
+ * (gap log P9), so the query uses `filter=metadata.labels[<key>]=<value>` (bracket notation for
+ * dotted keys) and the match is checked again in the browser. Throws for an unsupported kind or
+ * an invalid selector.
+ */
+/** Why a ResourceList query can't be run, checked before any request; undefined when it can. */
+export function listSpecProblem({ kind, labelSelector }: ListSpec): string | undefined {
+  if (kind !== 'Workload' && !listableType(kind)) {
+    return `unsupported kind ${ kind }`;
+  }
+  const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
+
+  return terms.some((term) => !SELECTOR_TERM.test(term)) ? `invalid label selector "${ labelSelector }"` : undefined;
+}
+
+export async function listResources(get: ClusterGet, { kind, namespace, labelSelector }: ListSpec): Promise<{ kind: string; resource: Record<string, any> }[]> {
+  const listed = listableType(kind);
+  const targets: [string, string][] = kind === 'Workload' ? Object.entries(WORKLOAD_TYPES) : (listed ? [[kind, listed]] : []);
+  const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
+  const parsed = terms.map((term) => term.match(SELECTOR_TERM));
+
+  const problem = listSpecProblem({ kind, labelSelector });
+
+  if (problem) {
+    throw new Error(problem);
+  }
+
+  const query = parsed.map((match) => `filter=${ encodeURIComponent(`metadata.labels[${ match?.[1] }]=${ match?.[2] }`) }`).join('&');
+  const path = `${ namespace ? encodeURIComponent(namespace) : '' }${ query ? `?${ query }` : '' }`;
+  const fetched = await Promise.all(targets.map(async([targetKind, type]) => {
+    const found: Record<string, any>[] = (await get(type, path))?.data ?? [];
+
+    return found
+      .filter((r) => (!namespace || r?.metadata?.namespace === namespace) && (!terms.length || matchesSelector(r.metadata?.labels, terms.join(','))))
+      .map((resource) => ({ kind: targetKind, resource }));
+  }));
+
+  return fetched.flat();
+}
+
 /**
  * Lists resources for ResourceList with the user's session and refreshes them while the
  * component is mounted. Steve ignores `labelSelector` (gap log P9), so the query uses
@@ -44,43 +91,25 @@ export function createResourceListResolver(get: ClusterGet, intervalMs = 10_000)
     kind, namespace, labelSelector, onlyUnhealthy
   }) => {
     const items = shallowRef<ResourceListItem[]>();
-    const error = ref<string>();
-    const listed = listableType(kind);
-    const targets: [string, string][] = kind === 'Workload' ? Object.entries(WORKLOAD_TYPES) : (listed ? [[kind, listed]] : []);
-    const terms = (labelSelector ?? '').split(',').map((term) => term.trim()).filter(Boolean);
-    const parsed = terms.map((term) => term.match(SELECTOR_TERM));
+    const error = ref<string | undefined>(listSpecProblem({ kind, labelSelector }));
 
-    if (!targets.length || parsed.some((match) => !match)) {
-      error.value = !targets.length ? `unsupported kind ${ kind }` : `invalid label selector "${ labelSelector }"`;
-
+    if (error.value) {
       return { items, error };
     }
 
-    const query = parsed.map((match) => `filter=${ encodeURIComponent(`metadata.labels[${ match?.[1] }]=${ match?.[2] }`) }`).join('&');
-    const nsPrefix = namespace ? encodeURIComponent(namespace) : '';
-    const path = `${ nsPrefix }${ query ? `?${ query }` : '' }`;
-
     async function load() {
       try {
-        const fetched = await Promise.all(
-          targets.map(async([targetKind, type]) => {
-            const res = await get(type, path);
-            const found: Record<string, any>[] = res?.data ?? [];
+        const listed = await listResources(get, {
+          kind, namespace, labelSelector
+        });
 
-            return found
-              .filter((r) => (!namespace || r?.metadata?.namespace === namespace) &&
-                (!terms.length || matchesSelector(r.metadata?.labels, terms.join(','))) &&
-                (!onlyUnhealthy || isUnhealthy(r, targetKind)))
-              .map((r) => ({
-                kind:      targetKind,
-                namespace: String(r.metadata?.namespace ?? namespace ?? ''),
-                name:      String(r.metadata?.name ?? ''),
-              }));
-          })
-        );
-
-        items.value = fetched
-          .flat()
+        items.value = listed
+          .filter(({ kind: itemKind, resource }) => !onlyUnhealthy || isUnhealthy(resource, itemKind))
+          .map(({ kind: itemKind, resource }) => ({
+            kind:      itemKind,
+            namespace: String(resource.metadata?.namespace ?? namespace ?? ''),
+            name:      String(resource.metadata?.name ?? ''),
+          }))
           .sort((a, b) => a.namespace.localeCompare(b.namespace) || a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
         error.value = undefined;
       } catch (e) {

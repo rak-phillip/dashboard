@@ -62,6 +62,33 @@ export interface NewView {
   pins?: ViewPins;
 }
 
+/** A saved view from its ConfigMap, or undefined when it isn't one. */
+export function viewFromConfigMap(map: Record<string, any>): SavedView | undefined {
+  try {
+    const stored = JSON.parse(map?.data?.[VIEW_KEY] ?? '');
+    const mapLabels = map.metadata.labels ?? {};
+    const namespace = String(map.metadata.namespace ?? '');
+
+    return Array.isArray(stored?.messages) ? {
+      id:             String(map.metadata.name),
+      namespace,
+      aboutNamespace: typeof stored.aboutNamespace === 'string' ? stored.aboutNamespace : namespace,
+      title:          String(stored.title ?? map.metadata.name),
+      prompt:         typeof stored.prompt === 'string' ? stored.prompt : undefined,
+      createdAt:      String(stored.createdAt ?? map.metadata.creationTimestamp ?? ''),
+      source:         String(stored.source ?? ''),
+      messages:       stored.messages,
+      pins:           {
+        clusterDashboard: mapLabels[PIN_LABELS.clusterDashboard] === 'true' || undefined,
+        resource:         mapLabels[PIN_LABELS.resourceType] && mapLabels[PIN_LABELS.resourceName] ? { type: mapLabels[PIN_LABELS.resourceType], name: mapLabels[PIN_LABELS.resourceName] } : undefined,
+        ...(mapLabels[PIN_LABELS.templateType] ? { template: { type: mapLabels[PIN_LABELS.templateType] } } : {}),
+      },
+    } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const isNotFound = (e: unknown) => (e as { _status?: number; status?: number })?._status === 404 || (e as { status?: number })?.status === 404;
 
 /**
@@ -102,30 +129,7 @@ export function createSavedViews(client: ClusterClient) {
 
     return maps
       .filter((map) => map?.metadata?.namespace === namespace && Object.entries(wanted).every(([key, value]) => map?.metadata?.labels?.[key] === value))
-      .flatMap((map) => {
-        try {
-          const stored = JSON.parse(map.data?.[VIEW_KEY] ?? '');
-          const mapLabels = map.metadata.labels ?? {};
-
-          return Array.isArray(stored?.messages) ? [{
-            id:             String(map.metadata.name),
-            namespace,
-            aboutNamespace: typeof stored.aboutNamespace === 'string' ? stored.aboutNamespace : namespace,
-            title:          String(stored.title ?? map.metadata.name),
-            prompt:         typeof stored.prompt === 'string' ? stored.prompt : undefined,
-            createdAt:      String(stored.createdAt ?? map.metadata.creationTimestamp ?? ''),
-            source:         String(stored.source ?? ''),
-            messages:       stored.messages,
-            pins:           {
-              clusterDashboard: mapLabels[PIN_LABELS.clusterDashboard] === 'true' || undefined,
-              resource:         mapLabels[PIN_LABELS.resourceType] && mapLabels[PIN_LABELS.resourceName] ? { type: mapLabels[PIN_LABELS.resourceType], name: mapLabels[PIN_LABELS.resourceName] } : undefined,
-              ...(mapLabels[PIN_LABELS.templateType] ? { template: { type: mapLabels[PIN_LABELS.templateType] } } : {}),
-            },
-          }] : [];
-        } catch {
-          return [];
-        }
-      })
+      .flatMap((map) => viewFromConfigMap(map) ?? [])
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 

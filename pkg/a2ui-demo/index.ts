@@ -4,6 +4,7 @@ import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import { ProductChildCustomPage, ProductChildGroup } from '@shell/core/plugin-products-external';
 import { SAVED_VIEW_ROUTE } from './host/nav-views';
 import { WORKLOAD_TYPES } from './live/cluster-tools';
+import { startViewWatcher } from './host/view-watcher';
 
 const viewsPage: ProductChildCustomPage = {
   name:      'a2ui-views',
@@ -25,6 +26,20 @@ const demoGroup: ProductChildGroup = {
 export default function(extension: IPlugin) {
   importTypes(extension);
   extension.metadata = require('./package.json');
+
+  // Watched views are checked on every page while Dashboard is open, not only on A2UI pages.
+  let stopWatcher: (() => void) | undefined;
+
+  extension.addNavHooks({
+    onLogin: async(store) => {
+      stopWatcher?.();
+      stopWatcher = startViewWatcher(store);
+    },
+    onLogout: async() => {
+      stopWatcher?.();
+      stopWatcher = undefined;
+    },
+  });
 
   extension.extendProduct(EXPLORER, [demoGroup]);
   extension.addRoute({

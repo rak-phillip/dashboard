@@ -127,6 +127,8 @@ a2uiDemo:
     templateNoContext: 'Not a template yet: nothing in it binds to the page''s resource. Use "Make a template" first.'
     pinnedCardTitle: Pinned AI views
     pinnedMeta: 'generated {createdAt}'
+    notify: Notify me when it changes
+    notifyHelp: 'Checks this view''s live resources every {seconds} s while Dashboard is open in this browser, and adds a notification when one turns unhealthy or recovers. Nothing is watched while Dashboard is closed.'
     openFull: Open
     pinnedAgentAction: '"{action}" asks the agent. Open the view to continue from here.'
     noPinnedCluster: 'Nothing is pinned here yet. Save a view with "On the cluster dashboard" to see it here; pinned views are stored in {namespace}.'

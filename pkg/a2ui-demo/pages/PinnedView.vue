@@ -10,6 +10,7 @@ import type { DashboardA2uiHost } from '../host';
 import { SAVED_VIEW_ROUTE } from '../host/nav-views';
 import type { SavedView } from '../host/saved-views';
 import { applyViewContext, type ViewContext } from '../host/view-context';
+import A2uiWatchToggle from '../host/A2uiWatchToggle.vue';
 
 // A pinned view drawn where it's pinned, with no model call: live components show the cluster
 // now and write-gate buttons work. A button that would ask the agent points to the full view.
@@ -53,6 +54,10 @@ const openRoute = computed(() => ({
     <header class="pinned-header">
       <strong>{{ view.title }}</strong>
       <span class="pinned-meta">{{ t('a2uiDemo.views.pinnedMeta', { createdAt: new Date(view.createdAt).toLocaleString() }, true) }}</span>
+      <A2uiWatchToggle
+        v-if="!context"
+        :view="view"
+      />
       <router-link
         class="pinned-open"
         :to="openRoute"
