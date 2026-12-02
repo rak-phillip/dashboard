@@ -318,6 +318,40 @@ export function createSavedViews(client: ClusterClient, drafts: DraftStore = NO_
       return draft;
     },
 
+    /** One of the signed-in author's drafts in this browser. */
+    getDraft: (id: string): SavedView | undefined => drafts.read().find((d) => d.id === id),
+
+    /** Replaces a draft's content and placement in place, keeping its id so where it's shown stays the same. */
+    updateDraft(id: string, view: NewView): SavedView {
+      const existing = drafts.read();
+      const index = existing.findIndex((d) => d.id === id);
+
+      if (index < 0) {
+        throw new Error('that draft is no longer in this browser');
+      }
+      const { namespace, pins } = placementOf(view);
+      const updated: SavedView = {
+        ...existing[index],
+        namespace,
+        aboutNamespace: view.namespace,
+        title:          view.title,
+        prompt:         view.prompt,
+        createdAt:      new Date().toISOString(),
+        source:         view.source,
+        messages:       view.messages,
+        pins,
+        draft:          true,
+      };
+
+      if (JSON.stringify(updated).length > MAX_VIEW_BYTES) {
+        throw new Error(`view is over the ${ MAX_VIEW_BYTES / 1024 } KB limit`);
+      }
+      drafts.write(existing.map((d, i) => (i === index ? updated : d)));
+      changed();
+
+      return updated;
+    },
+
     /** Saves a draft as a ConfigMap where it's pinned, so everyone with access sees it, then drops the draft. */
     async publish(draft: SavedView): Promise<SavedView> {
       const published = await views.save({

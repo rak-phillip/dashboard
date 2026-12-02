@@ -8,6 +8,8 @@ a2uiDemo:
     title: Compose a view
     intro: Build a view for a place in Dashboard instead of asking a question. The model drafts it once; where it's published it renders live for every resource, with no model call. Drafts are only yours until you publish them.
     startOver: Start over
+    editing: 'Editing the draft "{title}". Change it with the inspector or by asking; Save draft updates it in place, and it stays yours until you publish it.'
+    draftMissing: That draft isn't in this browser for the signed-in user (it may have been published or discarded), so this is a new view.
     where: Where it goes
     locationLabel: Location
     location:
@@ -278,6 +280,7 @@ a2uiDemo:
     publish: Publish
     publishing: Publishing…
     discardDraft: Discard draft
+    editDraft: Edit
     publishFailed: 'Could not publish ({detail}).'
     name: Name
     saved: 'Saved "{title}" in {namespace}.'

@@ -11,6 +11,7 @@ import LabeledSelect from '@shell/components/form/LabeledSelect.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiHostDialogs, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost } from '../host';
 import { checkTemplate, contextForList, contextForResource } from '../host/view-context';
+import { composeLocationOf } from '../host/compose-edit';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
 import TemplatePreview from './TemplatePreview.vue';
@@ -40,7 +41,9 @@ const type = computed(() => WORKLOAD_TYPES[kind.value]);
 
 // Samples: workloads of the chosen kind the user can read, across namespaces.
 const samples = shallowRef<Json[]>([]);
-const sampleId = ref<string>();
+// Opened from a draft's Edit button: preview on the resource it was shown for, if any.
+const sampleId = ref<string | undefined>(typeof route?.query?.sample === 'string' ? route.query.sample : undefined);
+const preferredNamespace = ref<string>();
 const sample = computed(() => samples.value.find((s) => s.id === sampleId.value));
 const sampleContext = computed(() => (sample.value ? contextForResource(kind.value, sample.value) : undefined));
 const previewContext = computed(() => (isClusterWide.value ? contextForList(location.value === 'clusterDashboard' ? 'cluster' : 'workload') : sampleContext.value));
@@ -51,7 +54,7 @@ async function loadSamples() {
 
     samples.value = listed.sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, 200);
     if (!samples.value.some((s) => s.id === sampleId.value)) {
-      sampleId.value = samples.value[0]?.id;
+      sampleId.value = (samples.value.find((s) => s.metadata?.namespace === preferredNamespace.value) ?? samples.value[0])?.id;
     }
   } catch {
     samples.value = [];
@@ -73,6 +76,7 @@ const {
 
 const started = computed(() => live.turnCount.value > 0);
 const description = ref('');
+const title = ref('');
 const revision = ref(0);
 const editedMessages = shallowRef<unknown[]>();
 const undoStack = shallowRef<unknown[][]>([]);
@@ -86,6 +90,21 @@ watch(surfaceMessages, () => {
 watch(activeMessages, () => {
   revision.value++;
 });
+
+// Edit on a draft opens it here: its placement fixes the location, and saving updates it in place.
+const requestedDraft = typeof route?.query?.draft === 'string' ? route.query.draft : '';
+const editing = requestedDraft ? host.views.getDraft(requestedDraft) : undefined;
+const editingLocation = editing ? composeLocationOf(editing.pins) : undefined;
+const editingId = ref(editing && editingLocation ? editing.id : undefined);
+const draftMissing = !!requestedDraft && !editingId.value;
+
+if (editing && editingLocation) {
+  locationValue.value = editingLocation;
+  preferredNamespace.value = editing.aboutNamespace;
+  title.value = editing.title;
+  editedMessages.value = [...editing.messages];
+}
+const refining = computed(() => started.value || !!editingId.value);
 
 function applyInspectorEdit(next: unknown[]) {
   undoStack.value = [...undoStack.value, activeMessages.value];
@@ -107,7 +126,8 @@ function draft() {
 
   if (text && !busy.value && sample.value) {
     description.value = '';
-    ask(text);
+    // The model hasn't seen a loaded draft or inspector edits, so it gets the current view to change.
+    ask(editedMessages.value ? `The view now consists of these A2UI messages, edited outside this conversation; they replace anything you rendered before: ${ JSON.stringify(editedMessages.value) }\nRedraw it with createSurface, keeping everything the user doesn't ask to change. The change: ${ text }` : text);
   }
 }
 
@@ -134,7 +154,6 @@ const titled = computed(() => {
 
   return String(components.find((c) => typeof c.title === 'string' && c.title.trim())?.title ?? '');
 });
-const title = ref('');
 
 watch(titled, (value) => {
   if (value && !title.value) {
@@ -168,7 +187,18 @@ async function save(publish: boolean) {
     const input = {
       namespace: sample.value.metadata.namespace, title: title.value.trim(), source: 'Compose', messages: [...activeMessages.value], pins: pinsFor()
     };
-    const view = publish ? await host.views.save(input) : host.views.saveDraft(input);
+    let view;
+
+    if (editingId.value) {
+      const updated = host.views.updateDraft(editingId.value, input);
+
+      view = publish ? await host.views.publish(updated) : updated;
+      if (publish) {
+        editingId.value = undefined;
+      }
+    } else {
+      view = publish ? await host.views.save(input) : host.views.saveDraft(input);
+    }
 
     saved.value = { title: view.title, draft: !!view.draft };
   } catch (e) {
@@ -188,13 +218,25 @@ const locationOptions = LOCATIONS.map((value) => {
 
 <template>
   <div class="compose-run">
+    <Banner
+      v-if="editingId"
+      color="info"
+      :label="t('a2uiDemo.compose.editing', { title: editing?.title }, true)"
+      data-testid="a2ui-compose-editing"
+    />
+    <Banner
+      v-else-if="draftMissing"
+      color="warning"
+      :label="t('a2uiDemo.compose.draftMissing')"
+      data-testid="a2ui-compose-draft-missing"
+    />
     <section class="step">
       <h3>1. {{ t('a2uiDemo.compose.where') }}</h3>
       <LabeledSelect
         v-model:value="locationValue"
         :label="t('a2uiDemo.compose.locationLabel')"
         :options="locationOptions"
-        :disabled="started"
+        :disabled="refining"
         data-testid="a2ui-compose-location"
       />
       <p class="note">
@@ -219,7 +261,7 @@ const locationOptions = LOCATIONS.map((value) => {
     </section>
 
     <section class="step">
-      <h3>{{ isClusterWide ? 2 : 3 }}. {{ t(started ? 'a2uiDemo.compose.adjust' : 'a2uiDemo.compose.describe') }}</h3>
+      <h3>{{ isClusterWide ? 2 : 3 }}. {{ t(refining ? 'a2uiDemo.compose.adjust' : 'a2uiDemo.compose.describe') }}</h3>
       <form
         class="describe"
         @submit.prevent="draft"
@@ -227,8 +269,8 @@ const locationOptions = LOCATIONS.map((value) => {
         <LabeledInput
           v-model:value="description"
           type="multiline"
-          :label="t(started ? 'a2uiDemo.compose.adjustLabel' : 'a2uiDemo.compose.describeLabel')"
-          :placeholder="t(started ? 'a2uiDemo.compose.adjustPlaceholder' : `a2uiDemo.compose.describePlaceholder.${ location }`, { kind }, true)"
+          :label="t(refining ? 'a2uiDemo.compose.adjustLabel' : 'a2uiDemo.compose.describeLabel')"
+          :placeholder="t(refining ? 'a2uiDemo.compose.adjustPlaceholder' : `a2uiDemo.compose.describePlaceholder.${ location }`, { kind }, true)"
           :disabled="busy"
           :require-dirty="false"
           data-testid="a2ui-compose-describe"
@@ -239,7 +281,7 @@ const locationOptions = LOCATIONS.map((value) => {
           :disabled="busy || !description.trim() || !sample"
           data-testid="a2ui-compose-draft"
         >
-          {{ t(started ? 'a2uiDemo.compose.adjustButton' : 'a2uiDemo.compose.draftButton') }}
+          {{ t(refining ? 'a2uiDemo.compose.adjustButton' : 'a2uiDemo.compose.draftButton') }}
         </RcButton>
       </form>
       <p

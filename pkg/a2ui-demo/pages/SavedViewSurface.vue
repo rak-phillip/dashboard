@@ -2,6 +2,7 @@
 import A2uiWatchToggle from '../host/A2uiWatchToggle.vue';
 import { computed, ref, shallowRef } from 'vue';
 import { useStore } from 'vuex';
+import { useRouter } from 'vue-router';
 import { RcButton } from '@components/RcButton';
 import { RcSection } from '@components/RcSection';
 import { Banner } from '@components/Banner';
@@ -13,6 +14,7 @@ import { useLiveDiagnosis } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import { A2uiChildViewFrame, A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
 import type { SavedView } from '../host/saved-views';
+import { composeEditRoute } from '../host/compose-edit';
 import { applyViewContext, type ViewContext } from '../host/view-context';
 import { describeForModel } from '../host/extensions';
 
@@ -138,6 +140,9 @@ async function askFollowUp() {
 
 applyRenderBatch(session, props.view.messages);
 applyViewContext(session, props.context);
+
+const router = useRouter();
+const editRoute = computed(() => composeEditRoute(props.view, store.getters['clusterId'], props.context));
 </script>
 
 <template>
@@ -163,6 +168,16 @@ applyViewContext(session, props.context);
           @click="publish"
         >
           {{ t(publishing ? 'a2uiDemo.views.publishing' : 'a2uiDemo.views.publish') }}
+        </RcButton>
+        <RcButton
+          v-if="editRoute"
+          variant="secondary"
+          size="small"
+          :disabled="busy || publishing"
+          data-testid="a2ui-view-edit"
+          @click="router.push(editRoute)"
+        >
+          {{ t('a2uiDemo.views.editDraft') }}
         </RcButton>
         <RcButton
           v-if="interacted"

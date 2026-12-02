@@ -19,6 +19,11 @@ const mockSurface = shallowRef<unknown[]>([]);
 const mockAsk = jest.fn();
 const mockSaveDraft = jest.fn((input: Record<string, unknown>) => ({ ...input, draft: true }));
 const mockSave = jest.fn();
+const mockGetDraft = jest.fn();
+const mockUpdateDraft = jest.fn((id: string, input: Record<string, unknown>) => ({
+  ...input, id, draft: true
+}));
+const mockPublish = jest.fn((view: Record<string, unknown>) => Promise.resolve({ ...view, draft: undefined }));
 let mockCompose: (() => unknown) | undefined;
 
 const mockQuery: Record<string, string> = {};
@@ -37,7 +42,12 @@ jest.mock('../../host', () => ({
   A2uiHostDialogs:      { template: '<div />' },
   DEMO_INGRESS_DOMAIN:  'example',
   createClusterClient:  () => ({ get: () => Promise.resolve({ data: deployments }) }),
-  useDashboardA2uiHost: () => ({ catalogs: [], views: { saveDraft: mockSaveDraft, save: mockSave } }),
+  useDashboardA2uiHost: () => ({
+    catalogs: [],
+    views:    {
+      saveDraft: mockSaveDraft, save: mockSave, getDraft: mockGetDraft, updateDraft: mockUpdateDraft, publish: mockPublish
+    }
+  }),
 }));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -209,6 +219,92 @@ describe('composeRun', () => {
     const afterUndo = (wrapper.findComponent(TemplatePreview).props('messages') as any[])?.[0]?.updateComponents?.components?.[0]?.title;
 
     expect({ afterEdit, afterUndo }).toStrictEqual({ afterEdit: 'Renamed Health', afterUndo: 'Health' });
+  });
+});
+
+describe('composeRun editing a draft', () => {
+  const draft = {
+    id: 'draft-abc', namespace: 'a2ui-views', aboutNamespace: 'a2ui-demo', title: 'Health', createdAt: '', source: 'Compose', messages: bound, pins: { card: { type: 'apps.deployment' } }, draft: true
+  };
+
+  beforeEach(() => {
+    delete mockQuery.location;
+    delete mockQuery.sample;
+    mockQuery.draft = 'draft-abc';
+    mockSurface.value = [];
+    mockAsk.mockReset();
+    mockSaveDraft.mockClear();
+    mockUpdateDraft.mockClear();
+    mockPublish.mockClear();
+    mockGetDraft.mockReset();
+    mockGetDraft.mockImplementation((id: string) => (id === draft.id ? draft : undefined));
+  });
+
+  afterAll(() => {
+    delete mockQuery.draft;
+    delete mockQuery.sample;
+  });
+
+  it('takes the location from the draft\'s placement', async() => {
+    await mountRun();
+
+    expect(mockCompose?.()).toStrictEqual({ location: 'workloadCard', kind: 'Deployment' });
+  });
+
+  it('previews the draft\'s messages', async() => {
+    const wrapper = await mountRun();
+
+    expect(wrapper.findComponent(TemplatePreview).props('messages')).toStrictEqual(bound);
+  });
+
+  it('previews on the resource the draft was opened from', async() => {
+    mockQuery.sample = 'a2ui-demo/orders';
+    const wrapper = await mountRun();
+
+    expect(wrapper.findComponent(TemplatePreview).props('context')).toMatchObject({ name: 'orders' });
+  });
+
+  it('keeps the location fixed', async() => {
+    const wrapper = await mountRun();
+
+    expect(wrapper.find('[data-testid="a2ui-compose-location"]').attributes('disabled')).toBe('true');
+  });
+
+  it('updates the draft in place instead of saving a copy', async() => {
+    const wrapper = await mountRun();
+
+    await button(wrapper, 'a2ui-compose-save-draft')?.trigger('click');
+
+    expect({ updated: mockUpdateDraft.mock.calls[0]?.[0], copies: mockSaveDraft.mock.calls.length }).toStrictEqual({ updated: 'draft-abc', copies: 0 });
+  });
+
+  it('publishes the updated draft', async() => {
+    const wrapper = await mountRun();
+
+    await button(wrapper, 'a2ui-compose-publish')?.trigger('click');
+    await flush();
+
+    expect(mockPublish.mock.calls[0]?.[0]).toMatchObject({
+      id: 'draft-abc', title: 'Health', messages: bound
+    });
+  });
+
+  it('gives the model the draft it is changing', async() => {
+    const wrapper = await mountRun();
+
+    wrapper.findAllComponents(LabeledInput).find((i) => i.attributes('data-testid') === 'a2ui-compose-describe')?.vm.$emit('update:value', 'Drop the memory tile');
+    await nextTick();
+    await wrapper.find('form').trigger('submit');
+    const prompt = String(mockAsk.mock.calls[0]?.[0]);
+
+    expect({ hasView: prompt.includes(JSON.stringify(bound)), endsWithChange: prompt.endsWith('The change: Drop the memory tile') }).toStrictEqual({ hasView: true, endsWithChange: true });
+  });
+
+  it('says so and starts a new view when the draft is gone', async() => {
+    mockQuery.draft = 'draft-gone';
+    const wrapper = await mountRun();
+
+    expect({ warning: wrapper.find('[data-testid="a2ui-compose-draft-missing"]').exists(), preview: wrapper.findComponent(TemplatePreview).exists() }).toStrictEqual({ warning: true, preview: false });
   });
 });
 

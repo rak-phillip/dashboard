@@ -199,3 +199,56 @@ describe('card and panel placements', () => {
   });
 });
 
+describe('editing a draft', () => {
+  let client: jest.Mocked<ClusterClient>;
+  let drafts: ReturnType<typeof memoryDrafts>;
+
+  beforeEach(() => {
+    client = makeClient();
+    drafts = memoryDrafts();
+  });
+
+  it('finds one of the author\'s drafts by id', () => {
+    const views = createSavedViews(makeClient(), drafts);
+    const draft = views.saveDraft(template);
+
+    expect(views.getDraft(draft.id)?.title).toBe('What this app is made of');
+  });
+
+  it('updates a draft in place, keeping its id', () => {
+    const views = createSavedViews(makeClient(), drafts);
+    const draft = views.saveDraft(template);
+
+    views.updateDraft(draft.id, {
+      ...template, title: 'App map', messages: [{ version: '1.0', createSurface: {} }]
+    });
+
+    expect(drafts.items.map((d) => ({
+      id: d.id, title: d.title, messages: d.messages
+    }))).toStrictEqual([{
+      id: draft.id, title: 'App map', messages: [{ version: '1.0', createSurface: {} }]
+    }]);
+  });
+
+  it('leaves other drafts alone when updating one', () => {
+    const views = createSavedViews(makeClient(), drafts);
+    const first = views.saveDraft(template);
+
+    views.saveDraft({ ...template, title: 'Second' });
+    views.updateDraft(first.id, { ...template, title: 'Renamed' });
+
+    expect(drafts.items.map((d) => d.title)).toStrictEqual(['Second', 'Renamed']);
+  });
+
+  it('refuses to update a draft that is gone', () => {
+    expect(() => createSavedViews(makeClient(), drafts).updateDraft('draft-gone', template)).toThrow('no longer in this browser');
+  });
+
+  it('keeps an updated draft out of the cluster', () => {
+    const views = createSavedViews(client, drafts);
+
+    views.updateDraft(views.saveDraft(template).id, { ...template, title: 'Renamed' });
+
+    expect(client.post.mock.calls).toStrictEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
+import { useRouter } from 'vue-router';
 import { RcSection } from '@components/RcSection';
 import { Banner } from '@components/Banner';
 import { BadgeState } from '@components/BadgeState';
@@ -10,6 +11,7 @@ import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
 import { applyRenderBatch } from '../live/render-batch';
 import type { DashboardA2uiHost } from '../host';
 import { SAVED_VIEW_ROUTE } from '../host/nav-views';
+import { composeEditRoute } from '../host/compose-edit';
 import type { SavedView } from '../host/saved-views';
 import { applyViewContext, type ViewContext } from '../host/view-context';
 import A2uiWatchToggle from '../host/A2uiWatchToggle.vue';
@@ -57,6 +59,10 @@ async function publish() {
   }
 }
 
+// Edit opens the draft in Compose, previewed on this page's resource.
+const router = useRouter();
+const editRoute = computed(() => composeEditRoute(props.view, store.getters['clusterId'], props.context));
+
 // A template opened on its own page needs to know which resource it was open for.
 const openRoute = computed(() => ({
   name:   SAVED_VIEW_ROUTE,
@@ -94,6 +100,16 @@ const openRoute = computed(() => ({
           @click="publish"
         >
           {{ t(publishing ? 'a2uiDemo.views.publishing' : 'a2uiDemo.views.publish') }}
+        </RcButton>
+        <RcButton
+          v-if="editRoute"
+          size="small"
+          variant="secondary"
+          :disabled="publishing"
+          data-testid="a2ui-pinned-edit"
+          @click="router.push(editRoute)"
+        >
+          {{ t('a2uiDemo.views.editDraft') }}
         </RcButton>
         <RcButton
           size="small"
