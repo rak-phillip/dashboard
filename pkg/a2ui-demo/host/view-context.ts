@@ -16,6 +16,13 @@ export interface ViewContext {
 
 export const CONTEXT_PATH = '/context';
 
+/** Context for a view above a resource list: the list's type, and no single resource. */
+export function contextForList(type: string): ViewContext {
+  return {
+    kind: 'List', type, name: '', namespace: '', podSelector: ''
+  };
+}
+
 /** Context for a workload model or object (anything with type, metadata and spec.selector). */
 export function contextForResource(kind: string, resource: { type?: string; metadata?: { name?: string; namespace?: string }; spec?: { selector?: { matchLabels?: Record<string, string> } } }): ViewContext {
   const labels = resource?.spec?.selector?.matchLabels ?? {};

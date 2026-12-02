@@ -27,7 +27,8 @@ const props = defineProps<{
   context?: ViewContext;
 }>();
 
-const needsResource = computed(() => !!props.view.pins?.template && !props.context);
+const templateType = computed(() => props.view.pins?.template?.type ?? props.view.pins?.card?.type);
+const needsResource = computed(() => !!templateType.value && !props.context);
 const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: SavedView] }>();
 
 // A draft is only in its author's browser; publishing saves it where it's pinned for everyone.
@@ -260,7 +261,7 @@ applyViewContext(session, props.context);
       <Banner
         v-if="needsResource"
         color="info"
-        :label="t('a2uiDemo.views.templateNeedsResource', { type: view.pins.template?.type ?? '' }, true)"
+        :label="t('a2uiDemo.views.templateNeedsResource', { type: templateType ?? '' }, true)"
         data-testid="a2ui-view-template-needs-resource"
       />
       <Banner

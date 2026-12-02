@@ -2,6 +2,7 @@
 import {
   computed, onMounted, ref, shallowRef, watch
 } from 'vue';
+import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
@@ -9,7 +10,7 @@ import { LabeledInput } from '@components/Form/LabeledInput';
 import LabeledSelect from '@shell/components/form/LabeledSelect.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiHostDialogs, createClusterClient, DEMO_INGRESS_DOMAIN, useDashboardA2uiHost } from '../host';
-import { checkTemplate, contextForResource } from '../host/view-context';
+import { checkTemplate, contextForList, contextForResource } from '../host/view-context';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
 import TemplatePreview from './TemplatePreview.vue';
@@ -24,7 +25,16 @@ const { t } = useI18n(store);
 const client = createClusterClient(store);
 
 const KINDS = Object.keys(WORKLOAD_TYPES);
-const kind = ref('Deployment');
+// Where the view goes, as "<location>:<kind>": a tab or a card on every workload of a kind, a
+// panel above the Workloads list, or a card on the Cluster Dashboard. A card's "Compose one" link presets it.
+const LOCATIONS = [...KINDS.map((k) => `workloadTab:${ k }`), ...KINDS.map((k) => `workloadCard:${ k }`), 'workloadsPanel:Workload', 'clusterDashboard:Cluster'];
+const route = useRoute();
+const requested = typeof route?.query?.location === 'string' ? route.query.location : '';
+const locationValue = ref(LOCATIONS.includes(requested) ? requested : 'workloadTab:Deployment');
+const location = computed(() => locationValue.value.split(':')[0]);
+const isClusterWide = computed(() => location.value === 'workloadsPanel' || location.value === 'clusterDashboard');
+// Cluster-wide locations have no sample to bind to; the tools still need a namespace, so they read Deployments for one.
+const kind = computed(() => (isClusterWide.value ? 'Deployment' : locationValue.value.split(':')[1]));
 const type = computed(() => WORKLOAD_TYPES[kind.value]);
 
 // Samples: workloads of the chosen kind the user can read, across namespaces.
@@ -32,6 +42,7 @@ const samples = shallowRef<Json[]>([]);
 const sampleId = ref<string>();
 const sample = computed(() => samples.value.find((s) => s.id === sampleId.value));
 const sampleContext = computed(() => (sample.value ? contextForResource(kind.value, sample.value) : undefined));
+const previewContext = computed(() => (isClusterWide.value ? contextForList(location.value === 'clusterDashboard' ? 'cluster' : 'workload') : sampleContext.value));
 
 async function loadSamples() {
   try {
@@ -55,8 +66,8 @@ const {
 } = useRelayConversation({
   host,
   namespace: () => sample.value?.metadata?.namespace ?? '',
-  context:   () => sampleContext.value,
-  compose:   () => ({ location: 'workloadTab', kind: kind.value }),
+  context:   () => previewContext.value,
+  compose:   () => ({ location: location.value, kind: location.value === 'clusterDashboard' ? 'Cluster' : location.value === 'workloadsPanel' ? 'Workload' : kind.value }),
 });
 
 const started = computed(() => live.turnCount.value > 0);
@@ -76,7 +87,14 @@ function draft() {
   }
 }
 
-const check = computed(() => (sampleContext.value && surfaceMessages.value.length ? checkTemplate(surfaceMessages.value, sampleContext.value) : undefined));
+// A tab or card must bind to /context and never name the sample; cluster-wide views have no single resource.
+const check = computed(() => {
+  if (!surfaceMessages.value.length) {
+    return undefined;
+  }
+
+  return isClusterWide.value ? { ok: true as const } : (sampleContext.value ? checkTemplate(surfaceMessages.value, sampleContext.value) : undefined);
+});
 const checkProblem = computed(() => {
   const c = check.value;
 
@@ -105,6 +123,17 @@ const saveError = ref<string>();
 const saved = ref<{ title: string; draft: boolean }>();
 const canSave = computed(() => !!check.value?.ok && !!title.value.trim() && !busy.value && !saving.value && !!sample.value);
 
+function pinsFor() {
+  if (location.value === 'clusterDashboard') {
+    return { clusterDashboard: true };
+  }
+  if (location.value === 'workloadsPanel') {
+    return { panel: { list: 'workload' } };
+  }
+
+  return location.value === 'workloadCard' ? { card: { type: type.value } } : { template: { type: type.value } };
+}
+
 async function save(publish: boolean) {
   if (!canSave.value || !sample.value) {
     return;
@@ -113,7 +142,7 @@ async function save(publish: boolean) {
   saveError.value = undefined;
   try {
     const input = {
-      namespace: sample.value.metadata.namespace, title: title.value.trim(), source: 'Compose', messages: [...surfaceMessages.value], pins: { template: { type: type.value } }
+      namespace: sample.value.metadata.namespace, title: title.value.trim(), source: 'Compose', messages: [...surfaceMessages.value], pins: pinsFor()
     };
     const view = publish ? await host.views.save(input) : host.views.saveDraft(input);
 
@@ -126,27 +155,34 @@ async function save(publish: boolean) {
 }
 
 const sampleOptions = computed(() => samples.value.map((s) => ({ label: `${ s.metadata?.namespace }/${ s.metadata?.name }`, value: s.id })));
-const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab', { kind: k }, true), value: k }));
+const locationOptions = LOCATIONS.map((value) => {
+  const [loc, k] = value.split(':');
+
+  return { label: t(`a2uiDemo.compose.location.${ loc }`, { kind: k }, true), value };
+});
 </script>
 
 <template>
   <div class="compose-run">
     <section class="step">
-      <h3>{{ t('a2uiDemo.compose.where') }}</h3>
+      <h3>1. {{ t('a2uiDemo.compose.where') }}</h3>
       <LabeledSelect
-        v-model:value="kind"
-        :label="t('a2uiDemo.compose.location')"
-        :options="kindOptions"
+        v-model:value="locationValue"
+        :label="t('a2uiDemo.compose.locationLabel')"
+        :options="locationOptions"
         :disabled="started"
         data-testid="a2ui-compose-location"
       />
       <p class="note">
-        {{ t('a2uiDemo.compose.locationNote', { kind }, true) }}
+        {{ t(`a2uiDemo.compose.locationNote.${ location }`, { kind }, true) }}
       </p>
     </section>
 
-    <section class="step">
-      <h3>{{ t('a2uiDemo.compose.sample') }}</h3>
+    <section
+      v-if="!isClusterWide"
+      class="step"
+    >
+      <h3>2. {{ t('a2uiDemo.compose.sample') }}</h3>
       <LabeledSelect
         v-model:value="sampleId"
         :label="t('a2uiDemo.compose.sampleLabel', { kind }, true)"
@@ -159,7 +195,7 @@ const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab',
     </section>
 
     <section class="step">
-      <h3>{{ t(started ? 'a2uiDemo.compose.adjust' : 'a2uiDemo.compose.describe') }}</h3>
+      <h3>{{ isClusterWide ? 2 : 3 }}. {{ t(started ? 'a2uiDemo.compose.adjust' : 'a2uiDemo.compose.describe') }}</h3>
       <form
         class="describe"
         @submit.prevent="draft"
@@ -168,7 +204,7 @@ const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab',
           v-model:value="description"
           type="multiline"
           :label="t(started ? 'a2uiDemo.compose.adjustLabel' : 'a2uiDemo.compose.describeLabel')"
-          :placeholder="t(started ? 'a2uiDemo.compose.adjustPlaceholder' : 'a2uiDemo.compose.describePlaceholder', { kind }, true)"
+          :placeholder="t(started ? 'a2uiDemo.compose.adjustPlaceholder' : `a2uiDemo.compose.describePlaceholder.${ location }`, { kind }, true)"
           :disabled="busy"
           :require-dirty="false"
           data-testid="a2ui-compose-describe"
@@ -196,28 +232,39 @@ const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab',
     </section>
 
     <section
-      v-if="surfaceMessages.length && sampleContext"
+      v-if="surfaceMessages.length && previewContext"
       class="step"
     >
-      <h3>{{ t('a2uiDemo.compose.preview', { name: sample?.metadata?.name }, true) }}</h3>
+      <h3>{{ isClusterWide ? 3 : 4 }}. {{ location === 'clusterDashboard' ? t('a2uiDemo.compose.previewClusterDashboard') : location === 'workloadsPanel' ? t('a2uiDemo.compose.previewPanel') : t('a2uiDemo.compose.preview', { name: sample?.metadata?.name }, true) }}</h3>
       <Banner
         v-if="checkProblem"
         color="warning"
         :label="checkProblem"
       />
-      <TemplatePreview
-        :key="`${ sampleId }:${ revision }`"
-        :messages="surfaceMessages"
-        :context="sampleContext"
-        :host="host"
-      />
+      <div
+        :class="{ 'card-preview': location === 'workloadCard', 'panel-preview': isClusterWide }"
+        :data-testid="location === 'workloadCard' ? 'a2ui-compose-card-frame' : undefined"
+      >
+        <div
+          v-if="location === 'workloadCard'"
+          class="card-preview-title"
+        >
+          {{ t('a2uiDemo.card.title') }}
+        </div>
+        <TemplatePreview
+          :key="`${ sampleId }:${ revision }`"
+          :messages="surfaceMessages"
+          :context="previewContext"
+          :host="host"
+        />
+      </div>
     </section>
 
     <section
       v-if="surfaceMessages.length"
       class="step"
     >
-      <h3>{{ t('a2uiDemo.compose.save') }}</h3>
+      <h3>{{ isClusterWide ? 4 : 5 }}. {{ t('a2uiDemo.compose.save') }}</h3>
       <LabeledInput
         v-model:value="title"
         :label="t('a2uiDemo.views.name')"
@@ -247,7 +294,7 @@ const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab',
         class="note"
         role="status"
       >
-        {{ t(saved.draft ? 'a2uiDemo.compose.savedDraft' : 'a2uiDemo.compose.published', { title: saved.title, kind }, true) }}
+        {{ t(`a2uiDemo.compose.${ saved.draft ? 'savedDraft' : 'published' }.${ location }`, { title: saved.title, kind }, true) }}
       </p>
       <Banner
         v-if="saveError"
@@ -297,5 +344,26 @@ const kindOptions = KINDS.map((k) => ({ label: t('a2uiDemo.compose.locationTab',
 .buttons {
   display: flex;
   gap: 8px;
+}
+
+.card-preview {
+  max-width: 360px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--body-bg);
+}
+
+.card-preview-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.panel-preview {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--border-radius);
+  background: var(--body-bg);
 }
 </style>

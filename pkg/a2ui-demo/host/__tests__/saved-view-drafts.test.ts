@@ -161,3 +161,41 @@ describe('saved views without a draft store', () => {
     expect(() => createSavedViews(makeClient()).saveDraft(template)).toThrow('not available');
   });
 });
+
+describe('card and panel placements', () => {
+  it('stores a card for a workload type with the shared views', () => {
+    const draft = createSavedViews(makeClient(), memoryDrafts()).saveDraft({ ...template, pins: { card: { type: 'apps.deployment' } } });
+
+    expect({ namespace: draft.namespace, pins: draft.pins }).toStrictEqual({ namespace: CLUSTER_VIEWS_NAMESPACE, pins: { card: { type: 'apps.deployment' } } });
+  });
+
+  it('lists cards only for their type', async() => {
+    const views = createSavedViews(makeClient(), memoryDrafts());
+
+    views.saveDraft({ ...template, pins: { card: { type: 'apps.deployment' } } });
+
+    expect({ deployment: (await views.listCardsFor('apps.deployment')).length, statefulset: (await views.listCardsFor('apps.statefulset')).length }).toStrictEqual({ deployment: 1, statefulset: 0 });
+  });
+
+  it('lists panels for their list', async() => {
+    const views = createSavedViews(makeClient(), memoryDrafts());
+
+    views.saveDraft({ ...template, pins: { panel: { list: 'workload' } } });
+
+    expect((await views.listPanelsFor('workload')).map((v) => v.pins.panel)).toStrictEqual([{ list: 'workload' }]);
+  });
+
+  it('allows only one placement per view', () => {
+    expect(() => createSavedViews(makeClient(), memoryDrafts()).saveDraft({ ...template, pins: { card: { type: 'apps.deployment' }, panel: { list: 'workload' } } })).toThrow('one placement');
+  });
+
+  it('publishes a card with its label', async() => {
+    const client = makeClient();
+    const views = createSavedViews(client, memoryDrafts());
+
+    await views.publish(views.saveDraft({ ...template, pins: { card: { type: 'apps.deployment' } } }));
+
+    expect(client.post.mock.calls[0]?.[1]?.metadata?.labels?.['a2ui.rancher.io/card-type']).toBe('apps.deployment');
+  });
+});
+

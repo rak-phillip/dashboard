@@ -293,7 +293,7 @@ function validate(body) {
   if (body.compose !== undefined && body.compose !== null) {
     const { location, kind } = body.compose ?? {};
 
-    if (!Object.hasOwn(COMPOSE_LOCATIONS, location) || !COMPOSE_KINDS.includes(kind)) {
+    if (!Object.hasOwn(COMPOSE_LOCATIONS, location) || !COMPOSE_LOCATIONS[location].kinds.includes(kind)) {
       return 'compose must name a known location and a workload kind';
     }
   }
@@ -318,7 +318,12 @@ function validate(body) {
 }
 
 const COMPOSE_KINDS = ['Deployment', 'StatefulSet', 'DaemonSet'];
-const COMPOSE_LOCATIONS = { workloadTab: 'a tab on the detail page of every {kind}' };
+const COMPOSE_LOCATIONS = {
+  workloadTab:      { where: 'a tab on the detail page of every {kind}', kinds: COMPOSE_KINDS },
+  workloadCard:     { where: 'a small card in the row of cards on the detail page of every {kind}', kinds: COMPOSE_KINDS },
+  workloadsPanel:   { where: 'a panel above the Workloads list, for the whole cluster', kinds: ['Workload'] },
+  clusterDashboard: { where: 'a full-width card on the Cluster Dashboard, for the whole cluster', kinds: ['Cluster'] },
+};
 
 /** Authoring mode: the user is building a view for a Dashboard location, not asking for a diagnosis. */
 function composePrompt(compose) {
@@ -326,17 +331,24 @@ function composePrompt(compose) {
     return '';
   }
 
-  const where = COMPOSE_LOCATIONS[compose.location].replace('{kind}', compose.kind);
+  const where = COMPOSE_LOCATIONS[compose.location].where.replace('{kind}', compose.kind);
+  const clusterWide = compose.location === 'workloadsPanel' || compose.location === 'clusterDashboard';
+  const placement = clusterWide ? [
+    '- It is about the whole cluster, not one resource: don\'t bind to /context. Use a Query with no namespace (onlyUnhealthy when the user wants problems) feeding a DataTable template, a ResourceList of kind Workload (groupBy "namespace" for a cross-namespace overview), or ResourceSummary rows only through those. Keep it to one Section the width of the page.',
+  ] : [
+    `- Build one surface with createSurface. It renders with /context = {"kind", "type", "name", "namespace", "podSelector"} for whichever ${ compose.kind } is open. Bind everything resource-specific to /context: ResourceSummary kind/name/namespace, Query namespace and labelSelector (/context/podSelector), ResourceMap and UsageSparkline namespace and name. The user's namespace below is only the sample's.`,
+    ...(compose.location === 'workloadCard' ? ['- It is a small card (about a third of the page wide) under Dashboard\'s own title "Composed": no Section with a title, no tables, no resource map. A Column with a ResourceSummary and at most two compact live figures (UsageSparkline, VolumeUsage) or one short Text.'] : []),
+  ];
 
   return [
     '',
     '',
     '## Authoring mode (this overrides the troubleshooting guidance above)',
-    `The user is composing a view that Dashboard will show as ${ where }, for every ${ compose.kind } in the cluster, with no model call when it renders. They are not asking for a diagnosis.`,
-    `- Build one surface with createSurface. It renders with /context = {"kind", "type", "name", "namespace", "podSelector"} for whichever ${ compose.kind } is open. Bind everything resource-specific to /context: ResourceSummary kind/name/namespace, Query namespace and labelSelector (/context/podSelector), ResourceMap and UsageSparkline namespace and name. The user's namespace below is only the sample's.`,
-    '- Use live components so the view stays current: ResourceSummary, Query with a DataTable template over its rows, ResourceList, ResourceMap, UsageSparkline and VolumeUsage. Never put names, counts, statuses or findings from the sample anywhere, in components or the data model; Dashboard rejects a template that names the sample.',
+    `The user is composing a view that Dashboard will show as ${ where }, with no model call when it renders. They are not asking for a diagnosis.`,
+    ...placement,
+    '- Use live components so the view stays current: ResourceSummary, Query with a DataTable template over its rows, ResourceList, ResourceMap, UsageSparkline and VolumeUsage. Never put names, counts, statuses or findings from the cluster anywhere, in components or the data model; Dashboard rejects a template that names the sample.',
     '- You may call read-only tools on the sample to see what such a resource typically has, but the view describes what to look at, not what you found.',
-    '- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic. Title the top Section with the view\'s name.',
+    `- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic.${ compose.location === 'workloadCard' ? '' : ' Title the top Section with the view\'s name.' }`,
     '- After rendering, reply in one or two sentences saying what the view shows. When the user asks for a change, redraw the whole surface with createSurface.',
   ].join('\n');
 }

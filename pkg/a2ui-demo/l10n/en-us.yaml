@@ -1,27 +1,54 @@
 a2uiDemo:
+  card:
+    title: Composed
+    empty: 'No card has been composed for every {kind} yet.'
+    compose: Compose one
+    composeAnother: Compose another view
   compose:
     title: Compose a view
     intro: Build a view for a place in Dashboard instead of asking a question. The model drafts it once; where it's published it renders live for every resource, with no model call. Drafts are only yours until you publish them.
     startOver: Start over
-    where: 1. Where it goes
-    location: Location
-    locationTab: 'A tab on every {kind}'
-    locationNote: 'It renders on the Investigate tab of every {kind}, with that {kind} as its context, so everything about the resource is bound, never written in.'
-    sample: 2. A sample to preview on
+    where: Where it goes
+    locationLabel: Location
+    location:
+      workloadTab: 'A tab on every {kind}'
+      workloadCard: 'A card on every {kind}'
+      workloadsPanel: A panel above the Workloads list
+      clusterDashboard: A card on the Cluster Dashboard
+    locationNote:
+      workloadTab: 'It renders on the Investigate tab of every {kind}, with that {kind} as its context, so everything about the resource is bound, never written in.'
+      workloadCard: 'It renders as a small card in the row of cards on every {kind}''s detail page, with that {kind} as its context. Keep it to a glance: a status and one or two live figures.'
+      workloadsPanel: It renders above the Workloads list (and each workload kind's list) for the whole cluster, not one resource, so it has no sample.
+      clusterDashboard: It renders in the Pinned AI views card on the Cluster Dashboard for the whole cluster, not one resource, so it has no sample.
+    previewPanel: Preview above the Workloads list
+    previewClusterDashboard: Preview on the Cluster Dashboard
+    sample: A sample to preview on
     sampleLabel: 'Sample {kind}'
     sampleNote: Switch the sample at any time to check the view works for more than one resource.
-    describe: 3. Describe it
+    describe: Describe it
     describeLabel: What should it show?
-    describePlaceholder: 'For example: a Health view for every {kind} with its pods, their restarts and readiness, and CPU and memory'
+    describePlaceholder:
+      workloadTab: 'For example: a Health view for every {kind} with its pods, their restarts and readiness, and CPU and memory'
+      workloadCard: 'For example: a glance card for every {kind} with its status and CPU and memory sparklines'
+      workloadsPanel: 'For example: unhealthy workloads across the cluster, grouped by namespace'
+      clusterDashboard: 'For example: unhealthy workloads across the cluster, grouped by namespace'
     draftButton: Draft it
-    adjust: 3. Adjust it
+    adjust: Adjust it
     adjustLabel: What should change?
     adjustPlaceholder: 'For example: add the resource map, or drop the memory tile'
     adjustButton: Ask for the change
-    preview: '4. Preview on {name}'
-    save: 5. Save it
-    savedDraft: 'Saved "{title}" as a draft. Only you see it on every {kind}''s Investigate tab until you publish it.'
-    published: 'Published "{title}". It now shows on the Investigate tab of every {kind} for everyone who can read the shared views.'
+    preview: 'Preview on {name}'
+    save: Save it
+    savedDraft:
+      workloadTab: 'Saved "{title}" as a draft. Only you see it on every {kind}''s Investigate tab until you publish it.'
+      workloadCard: 'Saved "{title}" as a draft. Only you see it in the Composed card on every {kind} until you publish it.'
+      workloadsPanel: 'Saved "{title}" as a draft. Only you see it above the Workloads list until you publish it.'
+      clusterDashboard: 'Saved "{title}" as a draft. Only you see it on the Cluster Dashboard until you publish it.'
+    published:
+      workloadTab: 'Published "{title}". It now shows on the Investigate tab of every {kind} for everyone who can read the shared views.'
+      workloadCard: 'Published "{title}". It now shows in the Composed card of every {kind} for everyone who can read the shared views.'
+      workloadsPanel: 'Published "{title}". It now shows above the Workloads list for everyone who can read the shared views.'
+      clusterDashboard: 'Published "{title}". It now shows on the Cluster Dashboard for everyone who can read the shared views.'
   query:
     unavailable: Live queries aren't available in this view.
     failed: 'This live list could not be refreshed ({detail}).'

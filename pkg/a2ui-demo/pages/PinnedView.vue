@@ -21,6 +21,8 @@ const props = defineProps<{
   host: DashboardA2uiHost;
   /** The page's resource, for a template that binds to /context. */
   context?: ViewContext;
+  /** In a narrow place such as a detail card: no timestamp or watch toggle. */
+  compact?: boolean;
 }>();
 
 const store = useStore();
@@ -73,7 +75,10 @@ const openRoute = computed(() => ({
   >
     <header class="pinned-header">
       <strong>{{ view.title }}</strong>
-      <span class="pinned-meta">{{ t('a2uiDemo.views.pinnedMeta', { createdAt: new Date(view.createdAt).toLocaleString() }, true) }}</span>
+      <span
+        v-if="!compact"
+        class="pinned-meta"
+      >{{ t('a2uiDemo.views.pinnedMeta', { createdAt: new Date(view.createdAt).toLocaleString() }, true) }}</span>
       <BadgeState
         v-if="view.draft"
         color="bg-info"
@@ -101,7 +106,7 @@ const openRoute = computed(() => ({
         </RcButton>
       </template>
       <A2uiWatchToggle
-        v-if="!context && !view.draft"
+        v-if="!context && !view.draft && !compact"
         :view="view"
       />
       <router-link

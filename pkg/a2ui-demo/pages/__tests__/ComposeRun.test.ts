@@ -20,6 +20,9 @@ const mockSaveDraft = jest.fn((input: Record<string, unknown>) => ({ ...input, d
 const mockSave = jest.fn();
 let mockCompose: (() => unknown) | undefined;
 
+const mockQuery: Record<string, string> = {};
+
+jest.mock('vue-router', () => ({ useRoute: () => ({ query: mockQuery, params: { cluster: 'local' } }) }));
 jest.mock('../../live/use-relay-conversation', () => ({
   useRelayConversation: (options: { compose?: () => unknown }) => {
     mockCompose = options.compose;
@@ -73,6 +76,7 @@ const button = (wrapper: Awaited<ReturnType<typeof mountRun>>, id: string) => wr
 
 describe('composeRun', () => {
   beforeEach(() => {
+    delete mockQuery.location;
     mockSurface.value = [];
     mockAsk.mockReset();
     mockSaveDraft.mockClear();
@@ -126,4 +130,55 @@ describe('composeRun', () => {
       namespace: 'a2ui-demo', title: 'Health', source: 'Compose', messages: bound, pins: { template: { type: 'apps.deployment' } }
     });
   });
+
+  it('starts from the location a card asked for', async() => {
+    mockQuery.location = 'workloadCard:StatefulSet';
+    await mountRun();
+
+    expect(mockCompose?.()).toStrictEqual({ location: 'workloadCard', kind: 'StatefulSet' });
+  });
+
+  it('saves a card view placed on every workload of its kind', async() => {
+    mockQuery.location = 'workloadCard:Deployment';
+    const wrapper = await mountRun();
+
+    mockSurface.value = bound;
+    await nextTick();
+    await button(wrapper, 'a2ui-compose-save-draft')?.trigger('click');
+
+    expect(mockSaveDraft.mock.calls[0]?.[0]?.pins).toStrictEqual({ card: { type: 'apps.deployment' } });
+  });
+
+  it('saves a panel above the Workloads list without a sample or template check', async() => {
+    mockQuery.location = 'workloadsPanel:Workload';
+    const wrapper = await mountRun();
+
+    mockSurface.value = literal;
+    await nextTick();
+    await button(wrapper, 'a2ui-compose-save-draft')?.trigger('click');
+
+    expect({ compose: mockCompose?.(), pins: mockSaveDraft.mock.calls[0]?.[0]?.pins }).toStrictEqual({ compose: { location: 'workloadsPanel', kind: 'Workload' }, pins: { panel: { list: 'workload' } } });
+  });
+
+  it('frames a workload card preview inside a card container', async() => {
+    mockQuery.location = 'workloadCard:Deployment';
+    const wrapper = await mountRun();
+
+    mockSurface.value = bound;
+    await nextTick();
+
+    expect(wrapper.find('[data-testid="a2ui-compose-card-frame"]').exists()).toBe(true);
+  });
+
+  it('saves a Cluster Dashboard view without a sample or template check', async() => {
+    mockQuery.location = 'clusterDashboard:Cluster';
+    const wrapper = await mountRun();
+
+    mockSurface.value = literal;
+    await nextTick();
+    await button(wrapper, 'a2ui-compose-save-draft')?.trigger('click');
+
+    expect({ compose: mockCompose?.(), pins: mockSaveDraft.mock.calls[0]?.[0]?.pins }).toStrictEqual({ compose: { location: 'clusterDashboard', kind: 'Cluster' }, pins: { clusterDashboard: true } });
+  });
 });
+

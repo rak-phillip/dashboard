@@ -1,5 +1,5 @@
 import { importTypes } from '@rancher/auto-import';
-import { CardLocation, IPlugin, TabLocation } from '@shell/core/types';
+import { CardLocation, IPlugin, PanelLocation, TabLocation } from '@shell/core/types';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import { ProductChildCustomPage, ProductChildGroup } from '@shell/core/plugin-products-external';
 import { SAVED_VIEW_ROUTE } from './host/nav-views';
@@ -62,6 +62,15 @@ export default function(extension: IPlugin) {
     labelKey:  'a2uiDemo.views.pinnedCardTitle',
     component: () => import('./pages/PinnedViewsCard.vue'),
   });
+
+  // Composed card views, in the row of cards on every workload's detail page (Rancher v2.17+).
+  extension.addCard(CardLocation.RESOURCE_DETAIL_CARD, { product: [EXPLORER], resource: Object.values(WORKLOAD_TYPES) }, {
+    labelKey:  'a2uiDemo.card.title',
+    component: () => import('./pages/WorkloadCard.vue'),
+  });
+
+  // Composed panels above the Workloads list and each workload kind's list; nothing when there are none.
+  extension.addPanel(PanelLocation.RESOURCE_LIST, { product: [EXPLORER], resource: ['workload', ...Object.values(WORKLOAD_TYPES)] }, { component: () => import('./pages/WorkloadsPanel.vue') });
 
   // The agent's diagnosis on the workload's own detail page; the model runs only on Diagnose.
   extension.addTab(TabLocation.RESOURCE_DETAIL, { product: [EXPLORER], resource: Object.values(WORKLOAD_TYPES) }, {

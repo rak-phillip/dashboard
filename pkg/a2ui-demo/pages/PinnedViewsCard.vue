@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, watch } from 'vue';
+import {
+  computed, onMounted, ref, shallowRef, watch
+} from 'vue';
+import { useRoute } from 'vue-router';
 import { useStore } from 'vuex';
 import { useI18n } from '@shell/composables/useI18n';
 import { DEMO_INGRESS_DOMAIN, useDashboardA2uiHost, A2uiHostDialogs, A2uiRolloutCard } from '../host';
@@ -8,10 +11,17 @@ import PinnedView from './PinnedView.vue';
 
 // The cluster dashboard card: every view pinned there, drawn live without a model call.
 const { t } = useI18n(useStore());
+const route = useRoute();
 const host = useDashboardA2uiHost({ namespace: () => undefined, ingressDomain: DEMO_INGRESS_DOMAIN });
 const views = shallowRef<SavedView[]>([]);
 const loaded = ref(false);
 const error = ref<string>();
+
+const composeRoute = computed(() => ({
+  name:   'c-cluster-explorer-a2ui-compose',
+  params: { cluster: route?.params?.cluster },
+  query:  { location: 'clusterDashboard:Cluster' },
+}));
 
 async function load() {
   try {
@@ -43,6 +53,9 @@ watch(savedViewsVersion, load);
       class="note"
     >
       {{ t('a2uiDemo.views.noPinnedCluster', { namespace: CLUSTER_VIEWS_NAMESPACE }, true) }}
+      <router-link :to="composeRoute">
+        {{ t('a2uiDemo.card.compose') }}
+      </router-link>
     </p>
     <A2uiRolloutCard :host="host" />
     <PinnedView
@@ -51,6 +64,14 @@ watch(savedViewsVersion, load);
       :view="view"
       :host="host"
     />
+    <p
+      v-if="views.length"
+      class="note"
+    >
+      <router-link :to="composeRoute">
+        {{ t('a2uiDemo.card.composeAnother') }}
+      </router-link>
+    </p>
     <A2uiHostDialogs :host="host" />
   </div>
 </template>

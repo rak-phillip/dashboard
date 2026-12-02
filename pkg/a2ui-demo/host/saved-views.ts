@@ -10,6 +10,8 @@ export const PIN_LABELS = {
   resourceType:     'a2ui.rancher.io/pin-resource-type',
   resourceName:     'a2ui.rancher.io/pin-resource-name',
   templateType:     'a2ui.rancher.io/template-type',
+  cardType:         'a2ui.rancher.io/card-type',
+  panelList:        'a2ui.rancher.io/panel-list',
 } as const;
 
 /**
@@ -29,6 +31,10 @@ export interface ViewPins {
   resource?: { type: string; name: string };
   /** A template bound to /context, shown on the Investigate tab of every resource of this type. */
   template?: { type: string };
+  /** A template shown as a card in the row of cards on the detail page of every resource of this type. */
+  card?: { type: string };
+  /** A view shown in a panel above a resource list, such as the Workloads list ("workload"). */
+  panel?: { list: string };
 }
 
 /**
@@ -85,6 +91,8 @@ export function viewFromConfigMap(map: Record<string, any>): SavedView | undefin
         clusterDashboard: mapLabels[PIN_LABELS.clusterDashboard] === 'true' || undefined,
         resource:         mapLabels[PIN_LABELS.resourceType] && mapLabels[PIN_LABELS.resourceName] ? { type: mapLabels[PIN_LABELS.resourceType], name: mapLabels[PIN_LABELS.resourceName] } : undefined,
         ...(mapLabels[PIN_LABELS.templateType] ? { template: { type: mapLabels[PIN_LABELS.templateType] } } : {}),
+        ...(mapLabels[PIN_LABELS.cardType] ? { card: { type: mapLabels[PIN_LABELS.cardType] } } : {}),
+        ...(mapLabels[PIN_LABELS.panelList] ? { panel: { list: mapLabels[PIN_LABELS.panelList] } } : {}),
       },
     } : undefined;
   } catch {
@@ -147,7 +155,7 @@ export const savedViewsVersion = ref(0);
 /** The storage namespace and labels a view gets for its pins, published or not. */
 function placementOf(view: NewView): { namespace: string; labels: Record<string, string>; pins: ViewPins } {
   const pins = view.pins ?? {};
-  const shared = !!(pins.clusterDashboard || pins.template);
+  const shared = !!(pins.clusterDashboard || pins.template || pins.card || pins.panel);
   const labels: Record<string, string> = { [VIEW_LABEL]: 'true', [CREATED_BY_LABEL]: 'a2ui-demo' };
 
   if (pins.resource && (pins.clusterDashboard || !LABEL_VALUE.test(pins.resource.type) || !LABEL_VALUE.test(pins.resource.name))) {
@@ -155,6 +163,14 @@ function placementOf(view: NewView): { namespace: string; labels: Record<string,
   }
   if (pins.template && (pins.clusterDashboard || pins.resource || !LABEL_VALUE.test(pins.template.type))) {
     throw new Error('a template stands alone and must name a valid resource type');
+  }
+  const placements = [pins.clusterDashboard, pins.resource, pins.template, pins.card, pins.panel].filter(Boolean).length;
+
+  if (placements > 1) {
+    throw new Error('a view has one placement: the cluster dashboard, a resource, a template, a card or a panel');
+  }
+  if ((pins.card && !LABEL_VALUE.test(pins.card.type)) || (pins.panel && !LABEL_VALUE.test(pins.panel.list))) {
+    throw new Error('a card or panel must name a valid resource type');
   }
   if (pins.clusterDashboard) {
     labels[PIN_LABELS.clusterDashboard] = 'true';
@@ -165,6 +181,12 @@ function placementOf(view: NewView): { namespace: string; labels: Record<string,
   }
   if (pins.template) {
     labels[PIN_LABELS.templateType] = pins.template.type;
+  }
+  if (pins.card) {
+    labels[PIN_LABELS.cardType] = pins.card.type;
+  }
+  if (pins.panel) {
+    labels[PIN_LABELS.panelList] = pins.panel.list;
   }
 
   return {
@@ -315,6 +337,12 @@ export function createSavedViews(client: ClusterClient, drafts: DraftStore = NO_
 
     /** Templates for a resource type, shown on the Investigate tab of every resource of that type. */
     listTemplatesFor: (type: string) => list(CLUSTER_VIEWS_NAMESPACE, { [PIN_LABELS.templateType]: type }),
+
+    /** Cards for a resource type, shown in the row of cards on the detail page of every resource of that type. */
+    listCardsFor: (type: string) => list(CLUSTER_VIEWS_NAMESPACE, { [PIN_LABELS.cardType]: type }),
+
+    /** Panels above a resource list, such as the Workloads list. */
+    listPanelsFor: (listType: string) => list(CLUSTER_VIEWS_NAMESPACE, { [PIN_LABELS.panelList]: listType }),
 
     /** Views pinned to one resource, shown on its Investigate tab. */
     listPinnedTo: (namespace: string, resource: { type: string; name: string }) => list(namespace, { [PIN_LABELS.resourceType]: resource.type, [PIN_LABELS.resourceName]: resource.name }),
