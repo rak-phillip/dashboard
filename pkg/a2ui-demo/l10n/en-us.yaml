@@ -66,6 +66,7 @@ a2uiDemo:
       readinessProbePort: '{kind} {namespace}/{name}, container {container}: readiness probe port {from} → {to}'
       replicas: '{kind} {namespace}/{name}: replicas {from} → {to}'
       targetPort: 'Service {namespace}/{name}, port {port}: target port {from} → {to}'
+      rollback: 'Deployment {namespace}/{name}: roll back from revision {from} to revision {to} (its pod template is replaced with the one revision {to} kept)'
     conflict: 'The Deployment changed since you opened this review ({detail}). Close this dialog and click Review patch again to inspect the latest state.'
     forbidden: 'Your account does not have permission to patch this Deployment ({detail}).'
     failed: 'Could not apply the patch ({detail}).'
@@ -83,6 +84,8 @@ a2uiDemo:
       notScalable: A DaemonSet runs one pod per node, so its replica count cannot be changed.
       unsupportedChange: That change does not apply to this kind of resource. Services can only have their target port changed here; workloads can have their image, readiness probe port or replicas changed.
       unknownPort: The Service has no port with the name or number the agent gave.
+      invalidRevision: Enter a revision number, such as 2.
+      revisionNotFound: Kubernetes no longer keeps that revision of this Deployment, so there is nothing to roll back to.
   extension:
     rejected: 'The extension that provides this action rejected it: {detail}.'
   create:

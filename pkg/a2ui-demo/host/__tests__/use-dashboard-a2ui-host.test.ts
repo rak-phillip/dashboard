@@ -493,3 +493,86 @@ describe('view_revision_diff', () => {
     expect(host.child.view.value).toBeUndefined();
   });
 });
+
+describe('review_rollback', () => {
+  const tpl = (port: number) => ({ metadata: { labels: { app: 'orders' } }, spec: { containers: [{ name: 'orders', readinessProbe: { httpGet: { port } } }] } });
+  const rs = (revision: number, port: number) => ({
+    metadata: {
+      name: `orders-r${ revision }`, ownerReferences: [{ uid: 'd1' }], annotations: { 'deployment.kubernetes.io/revision': String(revision) }
+    },
+    spec: { template: tpl(port) },
+  });
+  const orders = {
+    apiVersion: 'apps/v1',
+    kind:       'Deployment',
+    metadata:   {
+      name: 'orders', namespace: 'a2ui-demo', uid: 'd1', resourceVersion: '900', annotations: { 'deployment.kubernetes.io/revision': '3' }
+    },
+    spec: { replicas: 2, template: tpl(8081) },
+  };
+  const rollback = {
+    kind: 'Deployment', namespace: 'a2ui-demo', name: 'orders', revision: 2
+  };
+  const patches = () => mockStore.dispatch.mock.calls.filter(([, req]) => req.method === 'patch').map(([, req]) => req.url);
+
+  beforeEach(() => {
+    mockStore.dispatch.mockReset();
+    mockStore.dispatch.mockImplementation((_type: string, req: { url: string; method?: string }) => {
+      if (req.method === 'patch') {
+        return Promise.resolve({ ...orders, metadata: { ...orders.metadata, generation: 4 } });
+      }
+
+      return Promise.resolve(req.url.includes('replicaset') ? { data: [rs(1, 8080), rs(2, 8080), rs(3, 8081)] } : orders);
+    });
+  });
+
+  it('is handled in the browser', () => {
+    const { host } = mountHost();
+
+    expect(host.onAction(action('review_rollback', rollback))).toBe(true);
+  });
+
+  it('opens a rollback review and dry-runs it', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_rollback', rollback));
+    await flush();
+
+    expect({
+      open: host.change.open.value, validation: host.change.validation.value, change: host.change.plan.value?.ok && host.change.plan.value.change, patches: patches()
+    }).toStrictEqual({
+      open: true, validation: 'valid', change: 'rollback', patches: ['/v1/apps.deployment/a2ui-demo/orders?dryRun=All']
+    });
+  });
+
+  it('writes nothing until the user confirms', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_rollback', rollback));
+    await flush();
+
+    expect(patches().filter((url) => !url.includes('dryRun'))).toStrictEqual([]);
+  });
+
+  it('lets the user edit the revision', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_rollback', rollback));
+    await flush();
+    const editable = host.change.editable.value;
+
+    await host.change.revise({ value: '1' });
+    await flush();
+
+    expect({ editable, to: host.change.plan.value?.ok && host.change.plan.value.to }).toStrictEqual({ editable: { value: 2 }, to: 1 });
+  });
+
+  it('offers an edit when the revision is gone', async() => {
+    const { host } = mountHost();
+
+    host.onAction(action('review_rollback', { ...rollback, revision: 9 }));
+    await flush();
+
+    expect({ reason: !host.change.plan.value?.ok && host.change.plan.value?.reason, editable: host.change.editable.value }).toStrictEqual({ reason: 'revisionNotFound', editable: { value: 9 } });
+  });
+});

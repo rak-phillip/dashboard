@@ -20,6 +20,22 @@
     ]
   },
   {
+    "name": "review_rollback",
+    "summary": "Dashboard rolls a Deployment in the user's namespace back to an earlier revision, like kubectl rollout undo --to-revision: it replaces the pod template with the one that revision's ReplicaSet kept. It validates the rollback with a Kubernetes dry run, shows the user the real diff, and changes nothing until they confirm.",
+    "context": {
+      "kind": "\"Deployment\"",
+      "namespace": "the Deployment's namespace",
+      "name": "the Deployment name",
+      "revision": "the revision to roll back to: a revision get_workload_history lists, usually the last healthy one before the suspect"
+    },
+    "rules": [
+      "Offer it when get_workload_history shows a rollout that broke the workload and an earlier revision that was healthy, especially when the bad rollout changed more than review_change can fix (for example both probes, or an environment variable).",
+      "One Button labeled with the revision, for example \"Roll back to revision 2\", next to a short Text saying what that revision changes back (from get_workload_history). A literal revision is fine; no TextField is needed, because the user can edit the revision in the review.",
+      "Say that a rollback also undoes anything else the later revisions changed, and that it doesn't undo ConfigMap or Secret edits.",
+      "Never claim the rollback was made."
+    ]
+  },
+  {
     "name": "review_create",
     "summary": "Dashboard creates a Deployment, and optionally a ClusterIP Service on port 80, from a fixed template in the user's namespace. It validates the values, has Kubernetes dry-run the resources, shows the user a preview, and creates nothing until they confirm.",
     "context": {

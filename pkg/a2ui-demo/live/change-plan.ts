@@ -1,5 +1,6 @@
 import type { JsonPatchOperation } from '../replay/readiness-patch';
 import { RESOURCE_TYPES, reviewCopy } from './cluster-tools';
+import { ownedBy, REVISION_ANNOTATION, revisionOf } from './workload-history';
 
 type Json = Record<string, any>;
 
@@ -14,7 +15,7 @@ export type ChangeKind = typeof CHANGE_KINDS[number];
 export type ChangeRejection =
   | 'notObject' | 'wrongKind' | 'wrongTarget' | 'unknownChange' | 'unknownContainer'
   | 'noHttpProbe' | 'invalidPort' | 'invalidImage' | 'invalidReplicas' | 'notScalable' | 'unchanged'
-  | 'unsupportedChange' | 'unknownPort';
+  | 'unsupportedChange' | 'unknownPort' | 'invalidRevision' | 'revisionNotFound';
 
 export interface ChangeTarget {
   kind: string;
@@ -213,6 +214,78 @@ export function planWorkloadChange(context: unknown, live: Json): ChangePlan {
       op: 'replace', path, value: to
     }],
     guards,
+    resourceVersion,
+    before: reviewCopy(live),
+  };
+}
+
+const withoutHash = (template: Json) => {
+  const copy: Json = JSON.parse(JSON.stringify(template ?? {}));
+
+  delete copy.metadata?.labels?.['pod-template-hash'];
+
+  return copy;
+};
+
+/**
+ * Plans a rollback like `kubectl rollout undo --to-revision`: the Deployment's pod template is
+ * replaced with the one its ReplicaSet for that revision kept. Guards make the PATCH fail if the
+ * Deployment, or the revision it's on, changed since review.
+ */
+export function planRollback(context: unknown, live: Json, replicaSets: Json[]): ChangePlan {
+  if (!context || typeof context !== 'object') {
+    return { ok: false, reason: 'notObject' };
+  }
+
+  const ctx = context as Json;
+
+  if (live.kind !== 'Deployment' || (ctx.kind !== undefined && ctx.kind !== 'Deployment')) {
+    return { ok: false, reason: 'wrongKind' };
+  }
+  if (ctx.name !== live.metadata?.name || (ctx.namespace !== undefined && ctx.namespace !== live.metadata?.namespace)) {
+    return { ok: false, reason: 'wrongTarget' };
+  }
+
+  const revision = Number(String(ctx.revision ?? '').trim());
+
+  if (!Number.isInteger(revision) || revision < 1) {
+    return { ok: false, reason: 'invalidRevision' };
+  }
+
+  const rs = replicaSets.find((r) => ownedBy(r, live) && revisionOf(r) === revision);
+
+  if (!rs?.spec?.template) {
+    return { ok: false, reason: 'revisionNotFound' };
+  }
+
+  const current = live.metadata?.annotations?.[REVISION_ANNOTATION];
+  const template = withoutHash(rs.spec.template);
+
+  if (String(revision) === current || JSON.stringify(withoutHash(live.spec?.template)) === JSON.stringify(template)) {
+    return { ok: false, reason: 'unchanged' };
+  }
+
+  const resourceVersion = live.metadata?.resourceVersion;
+
+  return {
+    ok:     true,
+    change: 'rollback',
+    target: {
+      kind: 'Deployment', namespace: live.metadata.namespace, name: live.metadata.name
+    },
+    from:       current === undefined ? undefined : Number(current),
+    to:         revision,
+    operations: [{
+      op: 'replace', path: '/spec/template', value: template
+    }],
+    guards: [
+      ...(resourceVersion ? [{
+        op: 'test' as const, path: '/metadata/resourceVersion', value: resourceVersion
+      }] : []),
+      ...(current === undefined ? [] : [{
+        op: 'test' as const, path: `/metadata/annotations/${ REVISION_ANNOTATION.replace(/~/g, '~0').replace(/\//g, '~1') }`, value: current
+      }]),
+    ],
     resourceVersion,
     before: reviewCopy(live),
   };

@@ -2,7 +2,8 @@ export interface JsonPatchOperation {
   /** `add` sets a field that's unset (extension field changes); the built-in changes replace. */
   op: 'replace' | 'test' | 'add';
   path: string;
-  value: number | string;
+  /** A rollback replaces the whole pod template, so a value may be an object. */
+  value: number | string | Record<string, unknown>;
 }
 
 interface Container {

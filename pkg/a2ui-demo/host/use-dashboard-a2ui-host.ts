@@ -7,7 +7,7 @@ import {
 } from '../rancher-catalog';
 import { createClusterTools, RESOURCE_TYPES, reviewCopy, WORKLOAD_TYPES } from '../live/cluster-tools';
 import { applyChange, dryRunChange, useRolloutTracker } from '../live/apply-patch';
-import { planWorkloadChange, type ChangePlan } from '../live/change-plan';
+import { planRollback, planWorkloadChange, type ChangePlan } from '../live/change-plan';
 import { planCreate, type CreatePlan } from '../live/create-plan';
 import { compileApp, isAppPlan, type AppPlan } from '../live/app-plan';
 import { applyCreate, dryRunCreate } from '../live/apply-create';
@@ -29,7 +29,7 @@ export type Validation = 'pending' | 'valid' | 'invalid';
 export type EditableValues = Record<string, string | number>;
 
 // Rejections that a different value fixes; the others (wrong target, unknown change) need the agent.
-const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged'];
+const VALUE_REJECTIONS: readonly string[] = ['invalidPort', 'invalidImage', 'invalidReplicas', 'unchanged', 'invalidRevision', 'revisionNotFound'];
 
 export interface DashboardA2uiHostOptions {
   /**
@@ -53,7 +53,7 @@ export interface DashboardA2uiHostOptions {
  * learn them from gate-actions.json, and a test keeps the two lists in step. `review_patch` is
  * the replay fixture's older name for `review_change`.
  */
-export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_create', 'review_app', 'view_revision_diff', 'review_patch'];
+export const GATE_ACTION_NAMES: readonly string[] = ['review_change', 'review_rollback', 'review_create', 'review_app', 'view_revision_diff', 'review_patch'];
 
 /**
  * What a Dashboard page needs to host agent-generated UI: the catalogs, live resource status,
@@ -207,6 +207,10 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
 
       if (!namespace || (extension && !source)) {
         review.value = { ok: false, reason: 'wrongTarget' };
+      } else if (action.name === 'review_rollback') {
+        const [live, replicaSets] = await Promise.all([toolsFor(namespace).getWorkloadRaw('Deployment', name), client.get('apps.replicaset', namespace)]);
+
+        review.value = planRollback(context, live, replicaSets.data ?? []);
       } else if (extension && source) {
         review.value = await planFieldChange(extension, source.type, await client.get(source.type, `${ encodeURIComponent(namespace) }/${ encodeURIComponent(name) }`), context.value, lookup);
       } else {
@@ -450,6 +454,18 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   const editedValue = (original: unknown, edited: string | number) => (typeof original === 'number' && /^\d+$/.test(String(edited).trim()) ? Number(edited) : edited);
   const logEdit = (changes: string[]) => log({ kind: 'review', summary: t('a2uiDemo.edit.logged', { changes: changes.join(', ') }, true) });
 
+  // Which context field holds the value a change review edits: a rollback's revision, the replay
+  // fixture's review_patch port, or every other change's value.
+  const valueKey = (action: ActionPayload) => {
+    const context = (action.context ?? {}) as Record<string, unknown>;
+
+    if (action.name === 'review_rollback') {
+      return 'revision';
+    }
+
+    return context.change === undefined && context.readinessProbePort !== undefined ? 'readinessProbePort' : 'value';
+  };
+
   /** The value the change review lets the user edit, when a different value could fix or change the plan. */
   const changeEditable = computed<EditableValues | undefined>(() => {
     const plan = review.value;
@@ -459,7 +475,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
       return undefined;
     }
 
-    const value = plan.ok ? plan.to : context.value ?? context.readinessProbePort;
+    const value = plan.ok ? plan.to : context[valueKey(changeRequest.value.action)];
 
     return { value: typeof value === 'string' || typeof value === 'number' ? value : '' };
   });
@@ -473,8 +489,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
     }
 
     const context = { ...(request.action.context ?? {}) } as Record<string, unknown>;
-    // The replay fixture's review_patch carries the port as readinessProbePort.
-    const key = context.change === undefined && context.readinessProbePort !== undefined ? 'readinessProbePort' : 'value';
+    const key = valueKey(request.action);
     const value = editedValue(context[key], values.value);
 
     logEdit([`${ String(context[key] ?? '—') } → ${ value }`]);
@@ -535,6 +550,7 @@ export function useDashboardA2uiHost(options: DashboardA2uiHostOptions) {
   function onAction(action: ActionPayload): boolean {
     switch (action.name) {
     case 'review_change':
+    case 'review_rollback':
     case 'review_patch':
       openReview(action);
 

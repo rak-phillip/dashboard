@@ -49,7 +49,8 @@ export const REVISION_ANNOTATION = 'deployment.kubernetes.io/revision';
 const CHANGE_CAUSE = 'kubernetes.io/change-cause';
 
 const short = (text: unknown) => String(text ?? '').slice(0, MAX_TEXT);
-const revisionOf = (rs: Json) => {
+
+export const revisionOf = (rs: Json) => {
   const n = Number(rs.metadata?.annotations?.[REVISION_ANNOTATION]);
 
   return Number.isInteger(n) && n > 0 ? n : undefined;
