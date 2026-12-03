@@ -1,5 +1,6 @@
 import { nextTick, ref, shallowRef } from 'vue';
-import { shallowMount } from '@vue/test-utils';
+import { config, shallowMount } from '@vue/test-utils';
+import MarkdownBlocks from '../../a2ui-vue/basic/MarkdownBlocks.vue';
 import { RcButton } from '@components/RcButton';
 import { LabeledInput } from '@components/Form/LabeledInput';
 import ComposeRun from '../ComposeRun.vue';
@@ -312,6 +313,14 @@ describe('composeRun editing a draft', () => {
 });
 
 describe('composeRun model reply', () => {
+  beforeAll(() => {
+    config.global.renderStubDefaultSlot = true;
+  });
+
+  afterAll(() => {
+    config.global.renderStubDefaultSlot = false;
+  });
+
   beforeEach(() => {
     delete mockQuery.location;
     delete mockQuery.draft;
@@ -342,7 +351,23 @@ describe('composeRun model reply', () => {
     await askAndReply(wrapper, 'No query can list the ConfigMaps a Deployment uses.');
     const banner = wrapper.find('[data-testid="a2ui-compose-reply"]');
 
-    expect({ text: banner.attributes('label'), color: banner.attributes('color') }).toStrictEqual({ text: '%a2uiDemo.compose.replyUnchanged% No query can list the ConfigMaps a Deployment uses.', color: 'warning' });
+    expect({ text: banner.text(), color: banner.attributes('color') }).toStrictEqual({ text: '%a2uiDemo.compose.replyUnchanged%', color: 'warning' });
+  });
+
+  it('passes the model\'s reply to the markdown renderer', async() => {
+    const wrapper = await mountRun();
+
+    await askAndReply(wrapper, 'No query can list the ConfigMaps a Deployment uses.');
+
+    expect(wrapper.findComponent(MarkdownBlocks).props('blocks')).toStrictEqual([{ tag: 'p', segments: [{ text: 'No query can list the ConfigMaps a Deployment uses.' }] }]);
+  });
+
+  it('renders the model\'s bold text as bold, not asterisks', async() => {
+    const wrapper = await mountRun();
+
+    await askAndReply(wrapper, '**Total usage:** 7Mi');
+
+    expect(wrapper.findComponent(MarkdownBlocks).props('blocks')[0].segments[0]).toStrictEqual({ text: 'Total usage:', strong: true });
   });
 
   it('shows what the model built when the view changed', async() => {

@@ -17,6 +17,8 @@ import { useRelayConversation } from '../live/use-relay-conversation';
 import TemplatePreview from './TemplatePreview.vue';
 import ComponentInspector from './ComponentInspector.vue';
 import ExportExtensionModal from './ExportExtensionModal.vue';
+import MarkdownBlocks from '../a2ui-vue/basic/MarkdownBlocks.vue';
+import { parseSimpleMarkdown } from '../a2ui-vue/basic/markdown';
 import type { SavedView } from '../host/saved-views';
 
 type Json = Record<string, any>;
@@ -318,9 +320,13 @@ const locationOptions = LOCATIONS.map((value) => {
       <Banner
         v-else-if="reply && !busy"
         :color="replyChanged ? 'info' : 'warning'"
-        :label="`${ t(replyChanged ? 'a2uiDemo.compose.replyChanged' : 'a2uiDemo.compose.replyUnchanged', {}, true) } ${ reply }`"
         data-testid="a2ui-compose-reply"
-      />
+      >
+        <div class="reply">
+          <p>{{ t(replyChanged ? 'a2uiDemo.compose.replyChanged' : 'a2uiDemo.compose.replyUnchanged', {}, true) }}</p>
+          <MarkdownBlocks :blocks="parseSimpleMarkdown(reply)" />
+        </div>
+      </Banner>
     </section>
 
     <section
@@ -422,6 +428,16 @@ const locationOptions = LOCATIONS.map((value) => {
 </template>
 
 <style lang="scss" scoped>
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  p {
+    margin: 0;
+  }
+}
+
 .compose-run {
   display: flex;
   flex-direction: column;
