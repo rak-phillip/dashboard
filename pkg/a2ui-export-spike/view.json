@@ -1,0 +1,150 @@
+{
+  "title": "Is this Deployment sized right?",
+  "prompt": "Is this Deployment sized right?",
+  "createdAt": "2026-12-03T14:55:59.202Z",
+  "source": "Compose",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "right-sizing",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "right-sizing",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "children": [
+              "sizing"
+            ]
+          },
+          {
+            "id": "sizing",
+            "component": "Section",
+            "title": "Right-sizing",
+            "type": "secondary",
+            "children": [
+              "sizingNote",
+              "sizingQuery",
+              "sizingTable"
+            ],
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1"
+          },
+          {
+            "id": "sizingNote",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Per pod, from the busiest pod, since this view opened (requests and limits are set per pod, so these are not totals). metrics-server keeps no history, so treat each suggestion as a hint, not a sizing; watch it under real load first."
+          },
+          {
+            "id": "sizingQuery",
+            "component": "Query",
+            "kind": "Sizing",
+            "namespace": {
+              "@path": "/context/namespace"
+            },
+            "relatedKind": {
+              "@path": "/context/kind"
+            },
+            "relatedName": {
+              "@path": "/context/name"
+            },
+            "rows": {
+              "@path": "/data/sizingQuery"
+            },
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1"
+          },
+          {
+            "id": "sizingTable",
+            "component": "DataTable",
+            "columns": [
+              "Container",
+              "Now (busiest pod)",
+              "Peak",
+              "Request / limit per pod",
+              "Advice"
+            ],
+            "emptyText": "No containers",
+            "children": {
+              "componentId": "sizingRow",
+              "path": "/data/sizingQuery"
+            },
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1"
+          },
+          {
+            "id": "sizingRow",
+            "component": "TableRow",
+            "cells": [
+              {
+                "@path": "label"
+              },
+              {
+                "@path": "usage"
+              },
+              {
+                "@path": "peak"
+              },
+              {
+                "@path": "current"
+              },
+              {
+                "@path": "advice"
+              }
+            ],
+            "highlight": {
+              "@path": "unhealthy"
+            },
+            "showActions": {
+              "@path": "canApply"
+            },
+            "actions": [
+              "sizingApply"
+            ],
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1"
+          },
+          {
+            "id": "sizingApply",
+            "component": "Button",
+            "child": "sizingApplyLabel",
+            "action": {
+              "event": {
+                "name": "review_change",
+                "context": {
+                  "kind": {
+                    "@path": "/context/kind"
+                  },
+                  "namespace": {
+                    "@path": "/context/namespace"
+                  },
+                  "name": {
+                    "@path": "/context/name"
+                  },
+                  "change": "resources",
+                  "container": {
+                    "@path": "container"
+                  },
+                  "resource": {
+                    "@path": "resource"
+                  },
+                  "value": {
+                    "@path": "suggested"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "sizingApplyLabel",
+            "component": "Text",
+            "text": "Review"
+          }
+        ]
+      }
+    }
+  ]
+}
