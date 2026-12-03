@@ -132,7 +132,7 @@ function askFollowUp() {
       </Tabbed>
     </div>
     <template v-if="!started">
-      <p>{{ t('a2uiDemo.investigate.intro', { kind, name }, true) }}</p>
+      <p>{{ t('a2uiDemo.investigate.intro', { kind }, true) }}</p>
       <p class="notice">
         {{ t('a2uiDemo.investigate.notice', { namespace }, true) }}
       </p>

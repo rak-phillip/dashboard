@@ -288,8 +288,8 @@ a2uiDemo:
     makeTemplate: 'Make a template for every {kind}'
     templatePrompt: 'Turn the current view into a template for every {kind}. Redraw it with createSurface so it works on any {kind}''s page: bind its kind, name and namespace to /context/kind, /context/name and /context/namespace, and list its pods with a ResourceList of kind Pod whose namespace binds to /context/namespace and labelSelector to /context/podSelector. Write no resource name, namespace, pod name or count from this cluster anywhere, keep facts in ResourceSummary and ResourceList, keep text generic, and leave out fix buttons.'
     tab: Investigate
-    intro: 'Ask the agent why {kind} {name} is or isn''t healthy. It answers here, with Rancher components, and can offer a fix that you review and confirm.'
-    notice: 'Claude (Opus 5.5 on Vertex AI) reads {namespace} read-only with your permissions; nothing is sent until you press Diagnose. Use disposable clusters only.'
+    intro: 'Ask the agent about the status of the {kind}.'
+    notice: 'Claude (Opus 5.5 on Vertex AI) has read-only access to {namespace} with your permissions.'
     diagnose: Diagnose
     prompt: 'Why isn''t {kind} {name} in {namespace} healthy? Diagnose it, and offer a fix if Dashboard can make it. If it is healthy, say so and show its current state.'
   views:
