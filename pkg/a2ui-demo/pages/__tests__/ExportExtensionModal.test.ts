@@ -5,6 +5,9 @@ import { Banner } from '@components/Banner';
 import { RcButton } from '@components/RcButton';
 import { LabeledInput } from '@components/Form/LabeledInput';
 import { downloadFile, generateZip } from '@shell/utils/download';
+import Tabbed from '@shell/components/Tabbed/index.vue';
+import Tab from '@shell/components/Tabbed/Tab.vue';
+import { RcCodeMirror } from '@components/RcCodeMirror';
 import ExportExtensionModal from '../ExportExtensionModal.vue';
 import type { SavedView, ViewPins } from '../../host/saved-views';
 
@@ -36,10 +39,12 @@ function savedView(pins: ViewPins = { template: { type: 'apps.deployment' } }): 
 function mountModal(view = savedView()) {
   return shallowMount(ExportExtensionModal, {
     props:  { show: true, view },
-    global: { stubs: { RcModal: { template: '<div><slot /><slot name="actions" /></div>' } } },
+    global: { stubs: { RcModal: { template: '<div><slot /><slot name="actions" /></div>' } }, renderStubDefaultSlot: true },
   });
 }
 
+// The editor showing one file's preview.
+const editorFor = (wrapper: ReturnType<typeof mountModal>, path: string) => wrapper.find(`[data-testid="a2ui-export-preview-${ path }"]`).findComponent(RcCodeMirror);
 const button = (wrapper: ReturnType<typeof mountModal>, testId: string) => wrapper.findAllComponents(RcButton).find((b) => b.attributes('data-testid') === testId);
 const setName = async(wrapper: ReturnType<typeof mountModal>, name: string) => {
   wrapper.findComponent(LabeledInput).vm.$emit('update:value', name);
@@ -57,22 +62,49 @@ describe('exportExtensionModal', () => {
     expect(mountModal().findComponent(LabeledInput).props('value')).toBe('is-this-deployment-sized-right');
   });
 
-  it('lists the package\'s files', () => {
-    const files = mountModal().findAllComponents(RcButton).map((b) => b.attributes('data-testid')).filter((id) => id?.startsWith('a2ui-export-file-'));
-
-    expect(files).toHaveLength(10);
+  it('shows each of the package\'s files in its own tab', () => {
+    expect(mountModal().findAllComponents(Tab).map((tab) => tab.props('label'))).toStrictEqual([
+      'package.json', 'index.ts', 'View.vue', 'view.json', 'l10n/en-us.yaml', 'README.md', 'types/view.d.ts', 'babel.config.js', 'vue.config.js', 'tsconfig.json'
+    ]);
   });
 
-  it('previews view.json first', () => {
-    expect(JSON.parse(mountModal().find('[data-testid="a2ui-export-preview"]').text()).title).toBe('Is this Deployment sized right?');
+  it('keeps the files in order in the side tabs', () => {
+    const weights = mountModal().findAllComponents(Tab).map((tab) => tab.props('weight'));
+
+    expect(weights).toStrictEqual([...weights].sort((a, b) => b - a));
   });
 
-  it('previews the file that is picked', async() => {
-    const wrapper = mountModal();
+  it('opens on view.json', () => {
+    expect(mountModal().findComponent(Tabbed).props('defaultTab')).toBe('file-view-json');
+  });
 
-    await button(wrapper, 'a2ui-export-file-index.ts')?.trigger('click');
+  it('gives tabs id-safe names', () => {
+    expect(mountModal().findAllComponents(Tab).map((tab) => tab.props('name')).every((name) => /^[a-z0-9-]+$/i.test(name))).toBe(true);
+  });
 
-    expect(wrapper.find('[data-testid="a2ui-export-preview"]').text()).toContain('plugin.addTab(TabLocation.RESOURCE_DETAIL');
+  it('previews view.json in its tab', () => {
+    expect(JSON.parse(editorFor(mountModal(), 'view.json').props('modelValue')).title).toBe('Is this Deployment sized right?');
+  });
+
+  it('shows the previews read-only with long lines wrapped', () => {
+    const editor = editorFor(mountModal(), 'view.json');
+
+    expect({ readOnly: editor.props('readOnly'), lineWrapping: editor.props('lineWrapping') }).toStrictEqual({ readOnly: true, lineWrapping: true });
+  });
+
+  it.each([
+    ['view.json', 'json'],
+    ['l10n/en-us.yaml', 'yaml'],
+    ['index.ts', 'javascript'],
+    ['vue.config.js', 'javascript'],
+    ['View.vue', undefined],
+    ['README.md', undefined],
+  ])('highlights %p as %p', (path, language) => {
+    expect(editorFor(mountModal(), path).props('language')).toBe(language);
+  });
+
+  it('previews index.ts in its tab', () => {
+    expect(editorFor(mountModal(), 'index.ts').props('modelValue')).toContain('plugin.addTab(TabLocation.RESOURCE_DETAIL');
   });
 
   it('says why a package name is refused', async() => {
@@ -138,9 +170,7 @@ describe('exportExtensionModal', () => {
   it('copies the A2UI strings Dashboard loaded into the package', async() => {
     const wrapper = mountModal();
 
-    await button(wrapper, 'a2ui-export-file-l10n/en-us.yaml')?.trigger('click');
-
-    expect(jsyaml.load(wrapper.find('[data-testid="a2ui-export-preview"]').text())).toStrictEqual({ isThisDeploymentSizedRight: { label: 'Is this Deployment sized right?' }, a2uiDemo: mockStrings });
+    expect(jsyaml.load(editorFor(wrapper, 'l10n/en-us.yaml').props('modelValue'))).toStrictEqual({ isThisDeploymentSizedRight: { label: 'Is this Deployment sized right?' }, a2uiDemo: mockStrings });
   });
 
   it('closes from its Close button', async() => {

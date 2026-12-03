@@ -5,6 +5,9 @@ import { RcModal } from '@components/RcModal';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
 import { LabeledInput } from '@components/Form/LabeledInput';
+import { RcCodeMirror, type RcCodeMirrorLanguage } from '@components/RcCodeMirror';
+import Tabbed from '@shell/components/Tabbed/index.vue';
+import Tab from '@shell/components/Tabbed/Tab.vue';
 import { useI18n } from '@shell/composables/useI18n';
 import { downloadFile, generateZip } from '@shell/utils/download';
 import { exportExtension, suggestExtensionName } from '../host/extension-export';
@@ -19,7 +22,6 @@ const { t } = useI18n(store);
 // The runtime's strings as Dashboard loaded them from A2UI Demo, copied so the package stands alone.
 const strings = computed<Record<string, unknown> | undefined>(() => store.state.i18n?.translations?.['en-us']?.a2uiDemo);
 const name = ref(suggestExtensionName(props.view.title));
-const selected = ref('view.json');
 const downloading = ref(false);
 const downloadError = ref<string>();
 
@@ -33,6 +35,13 @@ watch(() => [props.show, props.view.id], () => {
 const result = computed(() => exportExtension(props.view, { name: name.value.trim(), strings: strings.value }));
 const files = computed(() => (result.value.ok ? result.value.files : {}));
 const paths = computed(() => Object.keys(files.value));
+// Tab names become element ids, so paths like l10n/en-us.yaml are made id-safe.
+const tabName = (path: string) => `file-${ path.replace(/[^a-z0-9]/gi, '-') }`;
+// Highlighting RcCodeMirror has for each file; TypeScript reads well as JavaScript, the rest is plain.
+const LANGUAGES: Record<string, RcCodeMirrorLanguage> = {
+  json: 'json', yaml: 'yaml', ts: 'javascript', js: 'javascript'
+};
+const languageOf = (path: string) => LANGUAGES[path.split('.').pop() ?? ''];
 
 async function download() {
   if (!result.value.ok) {
@@ -76,31 +85,39 @@ async function download() {
       data-testid="a2ui-export-failed"
     />
     <template v-else>
-      <div class="files">
-        <ul
-          class="file-list"
-          :aria-label="t('a2uiDemo.exportView.files')"
+      <Tabbed
+        class="files"
+        :side-tabs="true"
+        :use-hash="false"
+        :show-extension-tabs="false"
+        :default-tab="tabName('view.json')"
+        :aria-label="t('a2uiDemo.exportView.files')"
+        data-testid="a2ui-export-files"
+      >
+        <Tab
+          v-for="(path, index) in paths"
+          :key="path"
+          :name="tabName(path)"
+          :label="path"
+          :weight="paths.length - index"
+          :show-header="false"
         >
-          <li
-            v-for="path in paths"
-            :key="path"
+          <div
+            class="file-preview"
+            :data-testid="`a2ui-export-preview-${ path }`"
           >
-            <RcButton
-              :variant="path === selected ? 'secondary' : 'ghost'"
-              size="small"
-              :aria-pressed="path === selected"
-              :data-testid="`a2ui-export-file-${ path }`"
-              @click="selected = path"
-            >
-              {{ path }}
-            </RcButton>
-          </li>
-        </ul>
-        <pre
-          class="file-preview"
-          data-testid="a2ui-export-preview"
-        >{{ files[selected] ?? '' }}</pre>
-      </div>
+            <RcCodeMirror
+              :model-value="files[path]"
+              :language="languageOf(path)"
+              read-only
+              line-numbers
+              line-wrapping
+              :fold-gutter="false"
+              :keymap-indicator="false"
+            />
+          </div>
+        </Tab>
+      </Tabbed>
       <p class="how-to">
         {{ t('a2uiDemo.exportView.howTo', { name: name.trim() }, true) }}
       </p>
@@ -132,26 +149,15 @@ async function download() {
 
 <style lang="scss" scoped>
 .files {
-  display: grid;
-  grid-template-columns: minmax(160px, auto) 1fr;
-  gap: 12px;
   margin-top: 12px;
 }
 
-.file-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .file-preview {
+  // Tabbed grows to fit its widest content; with its width contained, the editor wraps within
+  // the tab instead of widening the modal.
+  contain: inline-size;
   max-height: 360px;
-  margin: 0;
   overflow: auto;
-  white-space: pre;
 }
 
 .how-to {
