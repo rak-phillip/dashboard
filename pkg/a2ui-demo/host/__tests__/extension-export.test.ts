@@ -116,13 +116,37 @@ describe('exportExtension', () => {
     expect(JSON.parse(filesOf(savedView({ clusterDashboard: true }, { title }))['package.json']).rancher.annotations['catalog.cattle.io/display-name']).toBe(title);
   });
 
-  it('copies the runtime\'s strings into the package\'s translations', () => {
+  it('copies the runtime\'s strings into a2ui-strings.json', () => {
     const strings = { review: { title: 'Review patch', summary: '{kind} {namespace}/{name}: "{from}" → {to}' } };
     const result = exportExtension(tab, {
       name: 'right-sizing', now, strings
     });
 
-    expect(result.ok && jsyaml.load(result.files['l10n/en-us.yaml'])).toStrictEqual({ rightSizing: { label: 'Is this Deployment sized right?' }, a2uiDemo: strings });
+    expect(result.ok && JSON.parse(result.files['a2ui-strings.json'])).toStrictEqual(strings);
+  });
+
+  it('keeps the runtime\'s strings out of its translations, where they would replace A2UI Demo\'s', () => {
+    const result = exportExtension(tab, {
+      name: 'right-sizing', now, strings: { review: { title: 'Review patch' } }
+    });
+
+    expect(result.ok && jsyaml.load(result.files['l10n/en-us.yaml'])).toStrictEqual({ rightSizing: { label: 'Is this Deployment sized right?' } });
+  });
+
+  it.each([
+    ['a workload tab', { template: { type: 'apps.deployment' } }],
+    ['the Workloads list', { panel: { list: 'workload' } }],
+  ])('passes the runtime\'s strings to the view on %s', (_place, pins: ViewPins) => {
+    const result = exportExtension(savedView(pins), {
+      name: 'right-sizing', now, strings: { a: 'b' }
+    });
+    const vue = result.ok ? result.files['View.vue'] : '';
+
+    expect({ imports: vue.includes("import strings from './a2ui-strings.json';"), passes: vue.includes(':strings="strings"') }).toStrictEqual({ imports: true, passes: true });
+  });
+
+  it('writes no strings file without the runtime\'s strings', () => {
+    expect({ file: 'a2ui-strings.json' in filesOf(tab), passes: filesOf(tab)['View.vue'].includes(':strings') }).toStrictEqual({ file: false, passes: false });
   });
 
   it('writes only its own label without the runtime\'s strings', () => {

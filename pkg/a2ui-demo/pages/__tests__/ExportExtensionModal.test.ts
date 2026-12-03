@@ -64,7 +64,7 @@ describe('exportExtensionModal', () => {
 
   it('shows each of the package\'s files in its own tab', () => {
     expect(mountModal().findAllComponents(Tab).map((tab) => tab.props('label'))).toStrictEqual([
-      'package.json', 'index.ts', 'View.vue', 'view.json', 'l10n/en-us.yaml', 'README.md', 'types/view.d.ts', 'babel.config.js', 'vue.config.js', 'tsconfig.json'
+      'package.json', 'index.ts', 'View.vue', 'view.json', 'l10n/en-us.yaml', 'a2ui-strings.json', 'README.md', 'types/view.d.ts', 'babel.config.js', 'vue.config.js', 'tsconfig.json'
     ]);
   });
 
@@ -168,9 +168,11 @@ describe('exportExtensionModal', () => {
   });
 
   it('copies the A2UI strings Dashboard loaded into the package', async() => {
-    const wrapper = mountModal();
+    expect(JSON.parse(editorFor(mountModal(), 'a2ui-strings.json').props('modelValue'))).toStrictEqual(mockStrings);
+  });
 
-    expect(jsyaml.load(editorFor(wrapper, 'l10n/en-us.yaml').props('modelValue'))).toStrictEqual({ isThisDeploymentSizedRight: { label: 'Is this Deployment sized right?' }, a2uiDemo: mockStrings });
+  it('keeps the A2UI strings out of the package\'s translations', async() => {
+    expect(jsyaml.load(editorFor(mountModal(), 'l10n/en-us.yaml').props('modelValue'))).toStrictEqual({ isThisDeploymentSizedRight: { label: 'Is this Deployment sized right?' } });
   });
 
   it('closes from its Close button', async() => {

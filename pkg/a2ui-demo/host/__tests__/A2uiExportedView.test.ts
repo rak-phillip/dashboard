@@ -11,6 +11,8 @@ const mockStore = {
     clusterId:           'local',
   } as Record<string, unknown>,
   dispatch: jest.fn(),
+  commit:   jest.fn(),
+  state:    { i18n: { translations: { 'en-us': {} as Record<string, unknown> } } },
 };
 
 jest.mock('vuex', () => ({ useStore: () => mockStore }));
@@ -101,5 +103,33 @@ describe('a2uiExportedView', () => {
     const wrapper = mountView({ messages: [{ version: '1.0', updateComponents: { surfaceId: 'missing', components: [] } }] });
 
     expect(wrapper.findAllComponents(Banner)).toHaveLength(1);
+  });
+
+  describe('with its own strings', () => {
+    const strings = { review: { title: 'Review patch (copy)', cancel: 'Cancel' } };
+
+    beforeEach(() => {
+      mockStore.commit.mockClear();
+    });
+
+    it('fills in the strings Dashboard has none of', () => {
+      mockStore.state.i18n.translations['en-us'] = {};
+      mountView({ strings });
+
+      expect(mockStore.commit).toHaveBeenCalledWith('i18n/mergeLoadTranslations', { locale: 'en-us', translations: { a2uiDemo: strings } });
+    });
+
+    it('keeps the strings A2UI Demo already loaded', () => {
+      mockStore.state.i18n.translations['en-us'] = { a2uiDemo: { review: { title: 'Review patch' } } };
+      mountView({ strings });
+
+      expect(mockStore.commit).toHaveBeenCalledWith('i18n/mergeLoadTranslations', { locale: 'en-us', translations: { a2uiDemo: { review: { title: 'Review patch', cancel: 'Cancel' } } } });
+    });
+
+    it('changes no translations without strings', () => {
+      mountView();
+
+      expect(mockStore.commit.mock.calls.filter(([mutation]) => mutation === 'i18n/mergeLoadTranslations')).toStrictEqual([]);
+    });
   });
 });

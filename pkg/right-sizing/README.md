@@ -11,6 +11,7 @@ its own tab on every Deployment's detail page, drawn live from the cluster with 
 - `view.json`: the view as an A2UI document. Review and diff it like any other source file.
 - `View.vue`: draws `view.json` with the A2UI runtime.
 - `index.ts`: registers the view with Dashboard.
+- `a2ui-strings.json`: the A2UI runtime's strings (see Limits).
 
 ## Build and run
 
@@ -22,4 +23,4 @@ its own tab on every Deployment's detail page, drawn live from the cluster with 
 
 - The A2UI runtime is bundled into this package (about 2 MB) because UI extensions can't share code
   at runtime yet.
-- It carries a copy of the A2UI runtime's strings (`a2uiDemo` in l10n), so it runs without the A2UI Demo extension. When both are installed, both provide the same keys.
+- It carries a copy of the A2UI runtime's strings in `a2ui-strings.json`, so it runs without the A2UI Demo extension. The view fills in only strings Dashboard doesn't have, so when A2UI Demo is installed its own strings win. They aren't in l10n because Shell merges package translations with the last package winning.

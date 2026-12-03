@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
+import merge from 'lodash/merge';
 import { Banner } from '@components/Banner';
 import { useI18n } from '@shell/composables/useI18n';
 import { A2uiSurface, useA2uiSession } from '../a2ui-vue';
@@ -21,9 +22,21 @@ const props = defineProps<{
   resource?: { type?: string; metadata?: { name?: string; namespace?: string }; spec?: Record<string, any> };
   /** The resource list's type, for a panel above a list. */
   list?: string;
+  /** The runtime's strings (`a2uiDemo`), for a package that runs without A2UI Demo installed. */
+  strings?: Record<string, unknown>;
 }>();
 
-const { t } = useI18n(useStore());
+const store = useStore();
+
+// Fill in only the strings Dashboard doesn't have. Shell merges package translations with the last
+// package winning, so shipping them as l10n would replace A2UI Demo's newer strings with this copy.
+if (props.strings) {
+  const loaded = store.state.i18n?.translations?.['en-us']?.a2uiDemo;
+
+  store.commit('i18n/mergeLoadTranslations', { locale: 'en-us', translations: { a2uiDemo: merge({}, props.strings, loaded) } });
+}
+
+const { t } = useI18n(store);
 const agentAction = ref<string>();
 
 const host = useDashboardA2uiHost({ namespace: () => props.resource?.metadata?.namespace, ingressDomain: DEMO_INGRESS_DOMAIN });

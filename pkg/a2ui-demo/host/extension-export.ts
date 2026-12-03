@@ -14,7 +14,8 @@ export interface ExportOptions {
   now?: Date;
   /**
    * The A2UI runtime's own strings (A2UI Demo's `a2uiDemo` translations). Copied into the package
-   * so it runs without A2UI Demo installed; without them, A2UI Demo must provide them.
+   * as a2ui-strings.json, which fills in only the strings Dashboard doesn't have, so it runs without
+   * A2UI Demo installed and never replaces A2UI Demo's own; without them, A2UI Demo must provide them.
    */
   strings?: Record<string, unknown>;
 }
@@ -58,14 +59,16 @@ export function exportExtension(view: SavedView, options: ExportOptions): Export
   const label = `${ l10nRoot }.label`;
   const isPanel = where === 'workloadsPanel';
   const exportedAt = (options.now ?? new Date()).toISOString();
+  const ownStrings = !!options.strings;
 
   const files: Record<string, string> = {
     'package.json':    packageJson(name, view.title),
     'index.ts':        indexTs(name, where, kind, label),
-    'View.vue':        isPanel ? panelViewVue() : viewVue(where !== 'clusterDashboard'),
+    'View.vue':        isPanel ? panelViewVue(ownStrings) : viewVue(where !== 'clusterDashboard', ownStrings),
     'view.json':       `${ JSON.stringify(viewDocument(view, exportedAt), null, 2) }\n`,
-    'l10n/en-us.yaml': jsyaml.dump({ [l10nRoot]: { label: view.title }, ...(options.strings ? { a2uiDemo: options.strings } : {}) }, { lineWidth: -1 }),
-    'README.md':       readme(name, view, location, exportedAt, !!options.strings),
+    'l10n/en-us.yaml': jsyaml.dump({ [l10nRoot]: { label: view.title } }, { lineWidth: -1 }),
+    ...(options.strings ? { 'a2ui-strings.json': `${ JSON.stringify(options.strings, null, 2) }\n` } : {}),
+    'README.md':       readme(name, view, location, exportedAt, ownStrings),
     'types/view.d.ts': VIEW_TYPES,
     'babel.config.js': "module.exports = require('./.shell/pkg/babel.config.js');\n",
     'vue.config.js':   "module.exports = require('./.shell/pkg/vue.config')(__dirname);\n",
@@ -143,30 +146,30 @@ ${ registration[where] }
 `;
 }
 
-function viewVue(hasResource: boolean) {
+function viewVue(hasResource: boolean, ownStrings: boolean) {
   return `<script setup lang="ts">
 // The A2UI runtime comes from the A2UI Demo package; shell rewrites @pkg/ to the importing package.
 import { A2uiExportedView } from '../a2ui-demo/host';
-import view from './view.json';
+import view from './view.json';${ ownStrings ? STRINGS_IMPORT : '' }
 
 ${ hasResource ? 'defineProps<{ resource?: Record<string, any> }>();' : '// The cluster dashboard: the view binds no resource.' }
 </script>
 
 <template>
   <A2uiExportedView
-    :messages="view.messages"${ hasResource ? '\n    :resource="resource"' : '' }
+    :messages="view.messages"${ hasResource ? '\n    :resource="resource"' : '' }${ ownStrings ? STRINGS_PROP : '' }
   />
 </template>
 `;
 }
 
-function panelViewVue() {
+function panelViewVue(ownStrings: boolean) {
   return `<script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 // The A2UI runtime comes from the A2UI Demo package; shell rewrites @pkg/ to the importing package.
 import { A2uiExportedView } from '../a2ui-demo/host';
-import view from './view.json';
+import view from './view.json';${ ownStrings ? STRINGS_IMPORT : '' }
 
 // Above the Workloads list and each workload kind's list.
 const route = useRoute();
@@ -176,11 +179,14 @@ const list = computed(() => String(route?.params?.resource ?? 'workload'));
 <template>
   <A2uiExportedView
     :messages="view.messages"
-    :list="list"
+    :list="list"${ ownStrings ? STRINGS_PROP : '' }
   />
 </template>
 `;
 }
+
+const STRINGS_IMPORT = "\n// The runtime's strings, filled in only where Dashboard doesn't have them.\nimport strings from './a2ui-strings.json';";
+const STRINGS_PROP = '\n    :strings="strings"';
 
 const PLACES: Record<string, string> = {
   workloadTab:      'its own tab on every %s\'s detail page',
@@ -205,7 +211,7 @@ ${ view.prompt ? `- Prompt: ${ view.prompt.replace(/\s+/g, ' ') }\n` : '' }
 - \`view.json\`: the view as an A2UI document. Review and diff it like any other source file.
 - \`View.vue\`: draws \`view.json\` with the A2UI runtime.
 - \`index.ts\`: registers the view with Dashboard.
-
+${ ownStrings ? '- \`a2ui-strings.json\`: the A2UI runtime\'s strings (see Limits).\n' : '' }
 ## Build and run
 
 1. Put this folder in a Dashboard checkout as \`pkg/${ name }\`, next to \`pkg/a2ui-demo\`.
@@ -216,7 +222,7 @@ ${ view.prompt ? `- Prompt: ${ view.prompt.replace(/\s+/g, ' ') }\n` : '' }
 
 - The A2UI runtime is bundled into this package (about 2 MB) because UI extensions can't share code
   at runtime yet.
-- ${ ownStrings ? 'It carries a copy of the A2UI runtime\'s strings (`a2uiDemo` in l10n), so it runs without the A2UI Demo extension. When both are installed, both provide the same keys.' : 'Its strings come from the A2UI Demo extension, which must also be installed.' }
+- ${ ownStrings ? 'It carries a copy of the A2UI runtime\'s strings in `a2ui-strings.json`, so it runs without the A2UI Demo extension. The view fills in only strings Dashboard doesn\'t have, so when A2UI Demo is installed its own strings win. They aren\'t in l10n because Shell merges package translations with the last package winning.' : 'Its strings come from the A2UI Demo extension, which must also be installed.' }
 `;
 }
 
@@ -224,6 +230,11 @@ const VIEW_TYPES = `// The type-check config doesn't resolve JSON modules.
 declare module '*/view.json' {
   const view: { title: string; messages: unknown[] } & Record<string, unknown>;
   export default view;
+}
+
+declare module '*/a2ui-strings.json' {
+  const strings: Record<string, unknown>;
+  export default strings;
 }
 `;
 
