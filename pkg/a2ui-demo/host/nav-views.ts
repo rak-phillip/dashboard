@@ -1,6 +1,6 @@
 import type { Store } from 'vuex';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
-import type { SavedView, SavedViews } from './saved-views';
+import { CLUSTER_VIEWS_NAMESPACE, type SavedView, type SavedViews } from './saved-views';
 
 export const A2UI_NAV_GROUP = `${ EXPLORER }-a2ui-demo`;
 export const SAVED_VIEW_ROUTE = 'c-cluster-explorer-a2ui-view';
@@ -90,4 +90,26 @@ export async function refreshSavedViewsNav(store: Store<any>, views: SavedViews,
   } catch {
     // Side-nav sync is best-effort; the Views page itself surfaces list errors.
   }
+}
+
+/** The namespaces whose saved views the side navigation lists: the demo's, and where Compose saves. */
+export const NAV_NAMESPACES = ['a2ui-demo', CLUSTER_VIEWS_NAMESPACE];
+
+/**
+ * Keeps the side navigation's saved views in step with the current cluster, whichever page Dashboard
+ * opened on. Another cluster's entries are dropped first. Returns a function that stops it.
+ */
+export function startSavedViewsNav(store: Store<any>, viewsFor: () => SavedViews): () => void {
+  return store.watch(
+    (_state: unknown, getters: any) => (getters['clusterReady'] ? getters['currentCluster']?.id : undefined),
+    (cluster?: string) => {
+      syncSavedViewsNav(store, []);
+      if (cluster) {
+        const views = viewsFor();
+
+        NAV_NAMESPACES.forEach((ns) => refreshSavedViewsNav(store, views, ns));
+      }
+    },
+    { immediate: true }
+  );
 }

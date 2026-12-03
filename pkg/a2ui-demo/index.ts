@@ -2,7 +2,9 @@ import { importTypes } from '@rancher/auto-import';
 import { CardLocation, IPlugin, PanelLocation, TabLocation } from '@shell/core/types';
 import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import { ProductChildCustomPage, ProductChildGroup } from '@shell/core/plugin-products-external';
-import { SAVED_VIEW_ROUTE } from './host/nav-views';
+import { SAVED_VIEW_ROUTE, startSavedViewsNav } from './host/nav-views';
+import { createClusterClient } from './host/cluster-client';
+import { createSavedViews } from './host/saved-views';
 import { WORKLOAD_TYPES } from './live/cluster-tools';
 import { startViewWatcher } from './host/view-watcher';
 
@@ -36,15 +38,21 @@ export default function(extension: IPlugin) {
 
   // Watched views are checked on every page while Dashboard is open, not only on A2UI pages.
   let stopWatcher: (() => void) | undefined;
+  // Saved views are listed in the side menu whichever page Dashboard opens on.
+  let stopNav: (() => void) | undefined;
 
   extension.addNavHooks({
     onLogin: async(store) => {
       stopWatcher?.();
       stopWatcher = startViewWatcher(store);
+      stopNav?.();
+      stopNav = startSavedViewsNav(store, () => createSavedViews(createClusterClient(store)));
     },
     onLogout: async() => {
       stopWatcher?.();
       stopWatcher = undefined;
+      stopNav?.();
+      stopNav = undefined;
     },
   });
 

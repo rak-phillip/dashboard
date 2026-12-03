@@ -42,10 +42,11 @@ function choose(next: Mode) {
   }
 }
 
+// The extension lists the usual namespaces' views in the side menu; a link can name another.
 onMounted(() => {
-  const views = createSavedViews(createClusterClient(store));
-
-  refreshSavedViewsNav(store, views, queryNamespace || 'a2ui-demo');
+  if (queryNamespace) {
+    refreshSavedViewsNav(store, createSavedViews(createClusterClient(store)), queryNamespace);
+  }
 });
 </script>
 

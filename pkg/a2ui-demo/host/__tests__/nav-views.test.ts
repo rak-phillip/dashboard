@@ -1,4 +1,6 @@
-import { A2UI_NAV_GROUP, SAVED_VIEW_ROUTE, refreshSavedViewsNav, syncSavedViewsNav } from '../nav-views';
+import {
+  A2UI_NAV_GROUP, NAV_NAMESPACES, SAVED_VIEW_ROUTE, refreshSavedViewsNav, startSavedViewsNav, syncSavedViewsNav
+} from '../nav-views';
 import type { SavedView, SavedViews } from '../saved-views';
 
 function makeStore() {
@@ -135,5 +137,67 @@ describe('syncSavedViewsNav with templates and namespaces', () => {
     syncSavedViewsNav(store as any, [view('v2', 'Checkout')], 'a2ui-demo');
 
     expect(names(store)).toStrictEqual(['a2ui-views', 'a2ui-saved-view:a2ui-demo/v2']);
+  });
+});
+
+describe('startSavedViewsNav', () => {
+  function watchingStore() {
+    const store = makeStore();
+    let onChange: ((cluster?: string) => void) | undefined;
+    const stop = jest.fn();
+    const watch = jest.fn((_getter: unknown, callback: (cluster?: string) => void) => {
+      onChange = callback;
+      callback(undefined);
+
+      return stop;
+    });
+
+    return {
+      store: { ...store, watch }, change: (cluster?: string) => onChange?.(cluster), stop
+    };
+  }
+  const listing = () => ({ list: jest.fn().mockResolvedValue([]) } as unknown as SavedViews);
+  const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('lists nothing before a cluster is ready', () => {
+    const { store } = watchingStore();
+    const viewsFor = jest.fn(listing);
+
+    startSavedViewsNav(store as any, viewsFor);
+
+    expect(viewsFor.mock.calls).toHaveLength(0);
+  });
+
+  it('lists the demo namespace and the namespace Compose saves to when a cluster is ready', async() => {
+    const { store, change } = watchingStore();
+    const views = listing();
+
+    startSavedViewsNav(store as any, () => views);
+    change('local');
+    await flushPromises();
+
+    expect((views.list as jest.Mock).mock.calls).toStrictEqual([['a2ui-demo'], ['a2ui-views']]);
+  });
+
+  it('drops the previous cluster\'s entries when the cluster changes', () => {
+    const { store, change } = watchingStore();
+
+    store.state['type-map'].virtualTypes.explorer.push({ name: 'a2ui-saved-view:a2ui-demo/old', label: 'Old' });
+    startSavedViewsNav(store as any, listing);
+    change('downstream');
+
+    expect(store.state['type-map'].virtualTypes.explorer.map((v: { name: string }) => v.name)).toStrictEqual(['a2ui-views']);
+  });
+
+  it('stops watching when asked', () => {
+    const { store, stop } = watchingStore();
+
+    startSavedViewsNav(store as any, listing)();
+
+    expect(stop).toHaveBeenCalledWith();
+  });
+
+  it('covers both namespaces', () => {
+    expect(NAV_NAMESPACES).toStrictEqual(['a2ui-demo', 'a2ui-views']);
   });
 });
