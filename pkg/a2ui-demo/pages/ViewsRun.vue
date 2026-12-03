@@ -191,6 +191,7 @@ onMounted(refresh);
         :name="view.id"
         :label="tabLabel(view)"
         :weight="views.length - index"
+        :show-header="false"
       >
         <SavedViewSurface
           :key="`${ view.id }-${ viewRun }`"

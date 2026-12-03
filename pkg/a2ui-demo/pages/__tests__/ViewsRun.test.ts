@@ -100,6 +100,15 @@ describe('viewsRun', () => {
     expect(new Set(labels).size).toBe(2);
   });
 
+  it('leaves the heading to the view, so its title shows once', async() => {
+    mockList.mockResolvedValue([savedView('a', 'Sizing and Topology', '2026-12-03T19:17:00Z')]);
+    const wrapper = shallowMount(ViewsRun, { global: { renderStubDefaultSlot: true } });
+
+    await flush();
+
+    expect(wrapper.findComponent(Tab).props('showHeader')).toBe(false);
+  });
+
   it('keeps a unique title as it is', async() => {
     mockList.mockResolvedValue([savedView('a', 'Right-sizing', '2026-12-03T15:24:59Z'), savedView('b', 'Unhealthy pods', '2026-12-02T21:14:39Z')]);
     const wrapper = shallowMount(ViewsRun, { global: { renderStubDefaultSlot: true } });

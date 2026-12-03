@@ -121,6 +121,7 @@ function askFollowUp() {
           :name="view.id"
           :label="view.draft ? t('a2uiDemo.views.draftTab', { title: view.title }, true) : view.title"
           :weight="views.length - index"
+          :show-header="false"
         >
           <!-- Pinned here or a template for every kind: either way it's about this resource. -->
           <PinnedView
