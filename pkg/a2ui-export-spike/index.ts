@@ -9,7 +9,7 @@ export default function(plugin: IPlugin) {
     name:       'a2ui-export-spike',
     labelKey:   'a2uiExportSpike.tab',
     weight:     -20,
-    showHeader: true,
+    showHeader: false,
     component:  () => import('./View.vue'),
   });
 }
