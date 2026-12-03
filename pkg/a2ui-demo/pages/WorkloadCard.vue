@@ -7,6 +7,7 @@ import { A2uiHostDialogs, A2uiRolloutCard, DEMO_INGRESS_DOMAIN, useDashboardA2ui
 import { savedViewsVersion, type SavedView } from '../host/saved-views';
 import { contextForResource } from '../host/view-context';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
+import EmptyState from '../rancher-catalog/EmptyState.vue';
 import PinnedView from './PinnedView.vue';
 
 // The "Composed" card in a workload's row of detail cards: every card view composed for this kind,
@@ -43,15 +44,15 @@ const composeRoute = computed(() => ({
     class="workload-card"
     data-testid="a2ui-workload-card"
   >
-    <p
+    <EmptyState
       v-if="!views.length"
-      class="note"
+      :rows="[]"
     >
       {{ t('a2uiDemo.card.empty', { kind }, true) }}
       <router-link :to="composeRoute">
         {{ t('a2uiDemo.card.compose') }}
       </router-link>
-    </p>
+    </EmptyState>
     <A2uiRolloutCard :host="host" />
     <PinnedView
       v-for="view in views"
@@ -70,10 +71,5 @@ const composeRoute = computed(() => ({
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.note {
-  margin: 0;
-  color: var(--muted);
 }
 </style>

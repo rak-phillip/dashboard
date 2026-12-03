@@ -42,7 +42,9 @@ const state = computed(() => {
       status="inherit"
       :aria-hidden="true"
     />
-    <span>{{ state === 'loading' ? t('a2uiDemo.emptyState.loading') : (text || t('a2uiDemo.emptyState.default')) }}</span>
+    <span v-if="state === 'loading'">{{ t('a2uiDemo.emptyState.loading') }}</span>
+    <!-- Hosts can pass richer content, such as a link, in place of the text. -->
+    <span v-else><slot>{{ text || t('a2uiDemo.emptyState.default') }}</slot></span>
   </p>
 </template>
 

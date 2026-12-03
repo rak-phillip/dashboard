@@ -1,4 +1,6 @@
 import { nextTick } from 'vue';
+import { shallowMount } from '@vue/test-utils';
+import EmptyState from '../EmptyState.vue';
 import { DASHBOARD_CATALOG_ID, dashboardVueCatalog, rancherVueCatalog } from '..';
 import { createSurface, mountSession, updateComponents, updateData } from '../../a2ui-vue/__tests__/utils/host';
 
@@ -69,5 +71,11 @@ describe('emptyState', () => {
     await nextTick();
 
     expect(emptyState(wrapper).exists()).toBe(true);
+  });
+
+  it('shows content a host passes in place of its text', () => {
+    const wrapper = shallowMount(EmptyState, { props: { rows: [], text: 'unused' }, slots: { default: '<a href="#">Compose one</a>' } });
+
+    expect(wrapper.find('a').text()).toBe('Compose one');
   });
 });

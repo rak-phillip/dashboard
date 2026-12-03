@@ -56,7 +56,8 @@ describe('workloadCard', () => {
 
   it('links to Compose when no card has been composed', async() => {
     mockCards.mockResolvedValue([]);
-    const wrapper = shallowMount(WorkloadCard, { props: { resource: orders }, global: { stubs } });
+    // The link sits inside EmptyState, so its stub renders its slot.
+    const wrapper = shallowMount(WorkloadCard, { props: { resource: orders }, global: { stubs, renderStubDefaultSlot: true } });
 
     await flush();
 

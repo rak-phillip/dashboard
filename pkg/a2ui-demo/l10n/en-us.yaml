@@ -1,7 +1,7 @@
 a2uiDemo:
   card:
     title: Composed
-    empty: 'No card has been composed for every {kind} yet.'
+    empty: "A card hasn't been composed for {kind}s."
     compose: Compose one
     composeAnother: Compose another view
   compose:
