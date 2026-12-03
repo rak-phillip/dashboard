@@ -1,3 +1,4 @@
+import jsyaml from 'js-yaml';
 import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { composeLocationOf } from './compose-edit';
 import type { SavedView } from './saved-views';
@@ -11,6 +12,11 @@ export interface ExportOptions {
   name: string;
   /** When it was exported, for the README; defaults to now. */
   now?: Date;
+  /**
+   * The A2UI runtime's own strings (A2UI Demo's `a2uiDemo` translations). Copied into the package
+   * so it runs without A2UI Demo installed; without them, A2UI Demo must provide them.
+   */
+  strings?: Record<string, unknown>;
 }
 
 export type ExportResult = { ok: true; files: Record<string, string> } | { ok: false; reason: string };
@@ -58,8 +64,8 @@ export function exportExtension(view: SavedView, options: ExportOptions): Export
     'index.ts':        indexTs(name, where, kind, label),
     'View.vue':        isPanel ? panelViewVue() : viewVue(where !== 'clusterDashboard'),
     'view.json':       `${ JSON.stringify(viewDocument(view, exportedAt), null, 2) }\n`,
-    'l10n/en-us.yaml': `${ l10nRoot }:\n  label: ${ JSON.stringify(view.title) }\n`,
-    'README.md':       readme(name, view, location, exportedAt),
+    'l10n/en-us.yaml': jsyaml.dump({ [l10nRoot]: { label: view.title }, ...(options.strings ? { a2uiDemo: options.strings } : {}) }, { lineWidth: -1 }),
+    'README.md':       readme(name, view, location, exportedAt, !!options.strings),
     'types/view.d.ts': VIEW_TYPES,
     'babel.config.js': "module.exports = require('./.shell/pkg/babel.config.js');\n",
     'vue.config.js':   "module.exports = require('./.shell/pkg/vue.config')(__dirname);\n",
@@ -183,7 +189,7 @@ const PLACES: Record<string, string> = {
   clusterDashboard: 'a card on the Cluster Dashboard',
 };
 
-function readme(name: string, view: SavedView, location: string, exportedAt: string) {
+function readme(name: string, view: SavedView, location: string, exportedAt: string, ownStrings: boolean) {
   const [where, kind] = location.split(':');
 
   return `# ${ view.title }
@@ -210,7 +216,7 @@ ${ view.prompt ? `- Prompt: ${ view.prompt.replace(/\s+/g, ' ') }\n` : '' }
 
 - The A2UI runtime is bundled into this package (about 2 MB) because UI extensions can't share code
   at runtime yet.
-- Its strings come from the A2UI Demo extension, which must also be installed.
+- ${ ownStrings ? 'It carries a copy of the A2UI runtime\'s strings (`a2uiDemo` in l10n), so it runs without the A2UI Demo extension. When both are installed, both provide the same keys.' : 'Its strings come from the A2UI Demo extension, which must also be installed.' }
 `;
 }
 

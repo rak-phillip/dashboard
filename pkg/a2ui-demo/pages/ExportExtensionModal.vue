@@ -14,7 +14,10 @@ import type { SavedView } from '../host/saved-views';
 const props = defineProps<{ show: boolean; view: SavedView }>();
 const emit = defineEmits<{ close: [] }>();
 
-const { t } = useI18n(useStore());
+const store = useStore();
+const { t } = useI18n(store);
+// The runtime's strings as Dashboard loaded them from A2UI Demo, copied so the package stands alone.
+const strings = computed<Record<string, unknown> | undefined>(() => store.state.i18n?.translations?.['en-us']?.a2uiDemo);
 const name = ref(suggestExtensionName(props.view.title));
 const selected = ref('view.json');
 const downloading = ref(false);
@@ -27,7 +30,7 @@ watch(() => [props.show, props.view.id], () => {
   }
 });
 
-const result = computed(() => exportExtension(props.view, { name: name.value.trim() }));
+const result = computed(() => exportExtension(props.view, { name: name.value.trim(), strings: strings.value }));
 const files = computed(() => (result.value.ok ? result.value.files : {}));
 const paths = computed(() => Object.keys(files.value));
 

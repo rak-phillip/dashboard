@@ -116,6 +116,31 @@ describe('exportExtension', () => {
     expect(JSON.parse(filesOf(savedView({ clusterDashboard: true }, { title }))['package.json']).rancher.annotations['catalog.cattle.io/display-name']).toBe(title);
   });
 
+  it('copies the runtime\'s strings into the package\'s translations', () => {
+    const strings = { review: { title: 'Review patch', summary: '{kind} {namespace}/{name}: "{from}" → {to}' } };
+    const result = exportExtension(tab, {
+      name: 'right-sizing', now, strings
+    });
+
+    expect(result.ok && jsyaml.load(result.files['l10n/en-us.yaml'])).toStrictEqual({ rightSizing: { label: 'Is this Deployment sized right?' }, a2uiDemo: strings });
+  });
+
+  it('writes only its own label without the runtime\'s strings', () => {
+    expect(jsyaml.load(filesOf(tab)['l10n/en-us.yaml'])).toStrictEqual({ rightSizing: { label: 'Is this Deployment sized right?' } });
+  });
+
+  it('says in the README that it carries the runtime\'s strings', () => {
+    const result = exportExtension(tab, {
+      name: 'right-sizing', now, strings: { a: 'b' }
+    });
+
+    expect(result.ok && result.files['README.md'].includes('so it runs without the A2UI Demo extension')).toBe(true);
+  });
+
+  it('says in the README that A2UI Demo must be installed without them', () => {
+    expect(filesOf(tab)['README.md']).toContain('which must also be installed');
+  });
+
   it('writes the prompt on one line in the README', () => {
     expect(filesOf(tab)['README.md']).toContain('- Prompt: Is this Deployment sized right?\n');
   });

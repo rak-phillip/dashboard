@@ -22,4 +22,4 @@ its own tab on every Deployment's detail page, drawn live from the cluster with 
 
 - The A2UI runtime is bundled into this package (about 2 MB) because UI extensions can't share code
   at runtime yet.
-- Its strings come from the A2UI Demo extension, which must also be installed.
+- It carries a copy of the A2UI runtime's strings (`a2uiDemo` in l10n), so it runs without the A2UI Demo extension. When both are installed, both provide the same keys.

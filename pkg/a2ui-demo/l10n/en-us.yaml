@@ -221,7 +221,7 @@ a2uiDemo:
     intro: 'Turns this view into a UI extension package: the view as view.json, drawn by the A2UI runtime, and registered where it was composed. Review it, version it and ship it like any other extension.'
     name: Package name
     files: Files
-    howTo: 'Unzip into pkg/ next to a2ui-demo, then run yarn dev to try it, or yarn build-pkg {name} to build the package for the extension catalog. A2UI Demo must also be installed for its strings.'
+    howTo: 'Unzip into pkg/ next to a2ui-demo, then run yarn dev to try it, or yarn build-pkg {name} to build the package for the extension catalog. It carries its own copy of the A2UI strings, so A2UI Demo doesn''t have to be installed.'
     failed: 'Can''t export: {reason}.'
     download: 'Download {name}.zip'
     downloading: Preparing…

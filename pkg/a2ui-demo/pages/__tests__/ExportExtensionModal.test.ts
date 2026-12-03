@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import jsyaml from 'js-yaml';
 import { shallowMount } from '@vue/test-utils';
 import { Banner } from '@components/Banner';
 import { RcButton } from '@components/RcButton';
@@ -7,7 +8,13 @@ import { downloadFile, generateZip } from '@shell/utils/download';
 import ExportExtensionModal from '../ExportExtensionModal.vue';
 import type { SavedView, ViewPins } from '../../host/saved-views';
 
-jest.mock('vuex', () => ({ useStore: () => ({ getters: {}, dispatch: jest.fn() }) }));
+const mockStrings = { review: { title: 'Review patch' } };
+
+jest.mock('vuex', () => ({
+  useStore: () => ({
+    getters: {}, state: { i18n: { translations: { 'en-us': { a2uiDemo: mockStrings } } } }, dispatch: jest.fn()
+  })
+}));
 jest.mock('@shell/utils/download', () => ({ generateZip: jest.fn(), downloadFile: jest.fn() }));
 
 const mockZip = generateZip as jest.Mock;
@@ -126,6 +133,14 @@ describe('exportExtensionModal', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(wrapper.findComponent(Banner).attributes('label')).toBe('%a2uiDemo.exportView.downloadFailed%');
+  });
+
+  it('copies the A2UI strings Dashboard loaded into the package', async() => {
+    const wrapper = mountModal();
+
+    await button(wrapper, 'a2ui-export-file-l10n/en-us.yaml')?.trigger('click');
+
+    expect(jsyaml.load(wrapper.find('[data-testid="a2ui-export-preview"]').text())).toStrictEqual({ isThisDeploymentSizedRight: { label: 'Is this Deployment sized right?' }, a2uiDemo: mockStrings });
   });
 
   it('closes from its Close button', async() => {
