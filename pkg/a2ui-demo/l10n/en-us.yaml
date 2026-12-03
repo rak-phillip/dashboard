@@ -6,7 +6,7 @@ a2uiDemo:
     composeAnother: Compose another view
   compose:
     title: Compose a view
-    intro: A view for a place in Dashboard. The model drafts it once; published, it renders live for every resource with no model call. Drafts stay yours until you publish them.
+    intro: Build a view for Rancher Dashboard. A drafted view is only visible to you until it is published.
     startOver: Start over
     editingTitle: 'Edit draft "{title}"'
     editingSubtitle: Change it with the inspector or by asking. Save draft updates it in place, and it stays yours until you publish it.
@@ -19,15 +19,15 @@ a2uiDemo:
       workloadsPanel: A panel above the Workloads list
       clusterDashboard: A card on the Cluster Dashboard
     locationNote:
-      workloadTab: 'It renders on the Investigate tab of every {kind}, with that {kind} as its context, so everything about the resource is bound, never written in.'
-      workloadCard: 'It renders as a small card in the row of cards on every {kind}''s detail page, with that {kind} as its context. Keep it to a glance: a status and one or two live figures.'
-      workloadsPanel: It renders above the Workloads list (and each workload kind's list) for the whole cluster, not one resource, so it has no sample.
-      clusterDashboard: It renders in the Pinned AI views card on the Cluster Dashboard for the whole cluster, not one resource, so it has no sample.
+      workloadTab: 'Renders on the Investigate tab of every {kind}, using the active {kind} for the context.'
+      workloadCard: 'Renders as a card on every {kind}''s detail page, using the active {kind} for the context. Keep it to a status and one or two figures.'
+      workloadsPanel: Renders above the Workloads list and each workload kind's list, using the whole cluster for the context.
+      clusterDashboard: Renders in the Pinned AI views card on the Cluster Dashboard, using the whole cluster for the context.
     previewPanel: Preview above the Workloads list
     previewClusterDashboard: Preview on the Cluster Dashboard
     sample: A sample to preview on
     sampleLabel: 'Sample {kind}'
-    sampleNote: Switch the sample at any time to check the view works for more than one resource.
+    sampleNote: Switch samples to check that the view works for more than one resource.
     describe: Describe it
     describeLabel: What should it show?
     describePlaceholder:

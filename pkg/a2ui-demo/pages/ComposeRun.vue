@@ -251,35 +251,37 @@ const locationOptions = LOCATIONS.map((value) => {
       :label="t('a2uiDemo.compose.draftMissing', {}, true)"
       data-testid="a2ui-compose-draft-missing"
     />
-    <section class="step">
-      <h3>1. {{ t('a2uiDemo.compose.where') }}</h3>
-      <LabeledSelect
-        v-model:value="locationValue"
-        :label="t('a2uiDemo.compose.locationLabel')"
-        :options="locationOptions"
-        :disabled="refining"
-        data-testid="a2ui-compose-location"
-      />
-      <p class="note">
-        {{ t(`a2uiDemo.compose.locationNote.${ location }`, { kind }, true) }}
-      </p>
-    </section>
+    <div class="where-and-sample">
+      <section class="step">
+        <h3>1. {{ t('a2uiDemo.compose.where') }}</h3>
+        <LabeledSelect
+          v-model:value="locationValue"
+          :label="t('a2uiDemo.compose.locationLabel')"
+          :options="locationOptions"
+          :disabled="refining"
+          data-testid="a2ui-compose-location"
+        />
+        <p class="note">
+          {{ t(`a2uiDemo.compose.locationNote.${ location }`, { kind }, true) }}
+        </p>
+      </section>
 
-    <section
-      v-if="!isClusterWide"
-      class="step"
-    >
-      <h3>2. {{ t('a2uiDemo.compose.sample') }}</h3>
-      <LabeledSelect
-        v-model:value="sampleId"
-        :label="t('a2uiDemo.compose.sampleLabel', { kind }, true)"
-        :options="sampleOptions"
-        data-testid="a2ui-compose-sample"
-      />
-      <p class="note">
-        {{ t('a2uiDemo.compose.sampleNote', {}, true) }}
-      </p>
-    </section>
+      <section
+        v-if="!isClusterWide"
+        class="step"
+      >
+        <h3>2. {{ t('a2uiDemo.compose.sample') }}</h3>
+        <LabeledSelect
+          v-model:value="sampleId"
+          :label="t('a2uiDemo.compose.sampleLabel', { kind }, true)"
+          :options="sampleOptions"
+          data-testid="a2ui-compose-sample"
+        />
+        <p class="note">
+          {{ t('a2uiDemo.compose.sampleNote', {}, true) }}
+        </p>
+      </section>
+    </div>
 
     <section class="step">
       <h3>{{ isClusterWide ? 2 : 3 }}. {{ t(refining ? 'a2uiDemo.compose.adjust' : 'a2uiDemo.compose.describe') }}</h3>
@@ -427,6 +429,18 @@ const locationOptions = LOCATIONS.map((value) => {
 </template>
 
 <style lang="scss" scoped>
+.where-and-sample {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+
+  // Side by side when there's room; a cluster-wide location has no sample, so Where takes the row.
+  > .step {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+}
+
 .reply {
   display: flex;
   flex-direction: column;
