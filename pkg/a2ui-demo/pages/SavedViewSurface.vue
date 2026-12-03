@@ -14,9 +14,10 @@ import { useLiveDiagnosis } from '../live/use-live-diagnosis';
 import { applyRenderBatch } from '../live/render-batch';
 import { A2uiChildViewFrame, A2uiSaveView, createClusterClient, type DashboardA2uiHost } from '../host';
 import type { SavedView } from '../host/saved-views';
-import { composeEditRoute } from '../host/compose-edit';
+import { composeEditRoute, composeLocationOf } from '../host/compose-edit';
 import { applyViewContext, type ViewContext } from '../host/view-context';
 import { describeForModel } from '../host/extensions';
+import ExportExtensionModal from './ExportExtensionModal.vue';
 
 // Draws one saved view immediately with no model call. Live components show the cluster now;
 // write-gate buttons run in the browser; agent actions and follow-ups continue live from here.
@@ -32,6 +33,10 @@ const props = defineProps<{
 const templateType = computed(() => props.view.pins?.template?.type ?? props.view.pins?.card?.type);
 const needsResource = computed(() => !!templateType.value && !props.context);
 const emit = defineEmits<{ regenerate: []; remove: []; reset: []; saved: [view: SavedView] }>();
+
+// Only a view composed for a place can become an extension; one pinned to a single resource can't.
+const canExport = computed(() => !!composeLocationOf(props.view.pins));
+const exporting = ref(false);
 
 // A draft is only in its author's browser; publishing saves it where it's pinned for everyone.
 const publishing = ref(false);
@@ -200,6 +205,16 @@ const editRoute = computed(() => composeEditRoute(props.view, store.getters['clu
           {{ t('a2uiDemo.views.regenerate') }}
         </RcButton>
         <RcButton
+          v-if="canExport"
+          variant="secondary"
+          size="small"
+          :disabled="busy || publishing"
+          data-testid="a2ui-view-export"
+          @click="exporting = true"
+        >
+          {{ t('a2uiDemo.exportView.button') }}
+        </RcButton>
+        <RcButton
           variant="secondary"
           size="small"
           :disabled="busy"
@@ -303,6 +318,12 @@ const editRoute = computed(() => composeEditRoute(props.view, store.getters['clu
         </RcSection>
       </A2uiChildViewFrame>
     </div>
+    <ExportExtensionModal
+      v-if="canExport"
+      :show="exporting"
+      :view="view"
+      @close="exporting = false"
+    />
   </div>
 </template>
 

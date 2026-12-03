@@ -16,6 +16,8 @@ import { WORKLOAD_TYPES } from '../live/cluster-tools';
 import { useRelayConversation } from '../live/use-relay-conversation';
 import TemplatePreview from './TemplatePreview.vue';
 import ComponentInspector from './ComponentInspector.vue';
+import ExportExtensionModal from './ExportExtensionModal.vue';
+import type { SavedView } from '../host/saved-views';
 
 type Json = Record<string, any>;
 
@@ -180,7 +182,8 @@ watch(titled, (value) => {
 
 const saving = ref(false);
 const saveError = ref<string>();
-const saved = ref<{ title: string; draft: boolean }>();
+const saved = ref<SavedView>();
+const exporting = ref(false);
 const canSave = computed(() => !!check.value?.ok && !!title.value.trim() && !busy.value && !saving.value && !!sample.value);
 
 function pinsFor() {
@@ -217,7 +220,7 @@ async function save(publish: boolean) {
       view = publish ? await host.views.save(input) : host.views.saveDraft(input);
     }
 
-    saved.value = { title: view.title, draft: !!view.draft };
+    saved.value = view;
   } catch (e) {
     saveError.value = (e as { message?: string })?.message ?? String(e);
   } finally {
@@ -392,7 +395,21 @@ const locationOptions = LOCATIONS.map((value) => {
         role="status"
       >
         {{ t(`a2uiDemo.compose.${ saved.draft ? 'savedDraft' : 'published' }.${ location }`, { title: saved.title, kind }, true) }}
+        <RcButton
+          variant="link"
+          size="small"
+          data-testid="a2ui-compose-export"
+          @click="exporting = true"
+        >
+          {{ t('a2uiDemo.exportView.button') }}
+        </RcButton>
       </p>
+      <ExportExtensionModal
+        v-if="saved"
+        :show="exporting"
+        :view="saved"
+        @close="exporting = false"
+      />
       <Banner
         v-if="saveError"
         color="error"

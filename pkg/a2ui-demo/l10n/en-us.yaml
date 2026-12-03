@@ -215,6 +215,18 @@ a2uiDemo:
       invalidQuantity: 'Enter a Kubernetes quantity: CPU such as 250m or 1.5, memory such as 256Mi or 1Gi.'
       requestAboveLimit: A request can't be more than the container's limit, and a limit can't be less than its request. Change the other one first.
       revisionNotFound: Kubernetes no longer keeps that revision of this Deployment, so there is nothing to roll back to.
+  exportView:
+    button: Export as extension
+    title: Export as extension
+    intro: 'Turns this view into a UI extension package: the view as view.json, drawn by the A2UI runtime, and registered where it was composed. Review it, version it and ship it like any other extension.'
+    name: Package name
+    files: Files
+    howTo: 'Unzip into pkg/ next to a2ui-demo, then run yarn dev to try it, or yarn build-pkg {name} to build the package for the extension catalog. A2UI Demo must also be installed for its strings.'
+    failed: 'Can''t export: {reason}.'
+    download: 'Download {name}.zip'
+    downloading: Preparing…
+    downloadFailed: 'The download failed: {detail}'
+    close: Close
   extension:
     rejected: 'The extension that provides this action rejected it: {detail}.'
   create:

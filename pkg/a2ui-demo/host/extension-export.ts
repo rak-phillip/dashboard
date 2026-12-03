@@ -203,7 +203,7 @@ ${ view.prompt ? `- Prompt: ${ view.prompt.replace(/\s+/g, ' ') }\n` : '' }
 ## Build and run
 
 1. Put this folder in a Dashboard checkout as \`pkg/${ name }\`, next to \`pkg/a2ui-demo\`.
-2. Run \`yarn dev\` to try it, or \`yarn build-pkg ${ name }\` to build the package that a Helm
+2. Run \`yarn dev\` to try it (restart it if it is already running: it reads pkg/ only at start), or \`yarn build-pkg ${ name }\` to build the package that a Helm
    chart repository serves to the extension catalog.
 
 ## Limits
