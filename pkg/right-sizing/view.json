@@ -1,0 +1,232 @@
+{
+  "title": "Right-sizing",
+  "createdAt": "2026-12-03T15:24:59.030Z",
+  "exportedAt": "2026-12-03T15:25:32.750Z",
+  "source": "Compose",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "live-diagnosis",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "live-diagnosis",
+        "path": "/data",
+        "value": {}
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "live-diagnosis",
+        "components": [
+          {
+            "id": "root",
+            "component": "Section",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "title": "Right-sizing",
+            "children": [
+              "summary",
+              "sec_sizing",
+              "sec_usage"
+            ]
+          },
+          {
+            "id": "summary",
+            "component": "ResourceSummary",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "kind": {
+              "@path": "/context/kind"
+            },
+            "namespace": {
+              "@path": "/context/namespace"
+            },
+            "name": {
+              "@path": "/context/name"
+            }
+          },
+          {
+            "id": "sec_sizing",
+            "component": "Section",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "title": "Requests and limits vs. usage",
+            "children": [
+              "sizing_caption",
+              "sizing_query",
+              "sizing_table"
+            ]
+          },
+          {
+            "id": "sizing_caption",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Numbers are per pod (the busiest pod), since requests and limits apply per pod. Usage and peak only cover what this view has seen since it opened: metrics-server keeps no history, so the suggestions are hints, not a sizing. Keep the tab open under typical load before applying one."
+          },
+          {
+            "id": "sizing_query",
+            "component": "Query",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "kind": "Sizing",
+            "relatedKind": {
+              "@path": "/context/kind"
+            },
+            "relatedName": {
+              "@path": "/context/name"
+            },
+            "namespace": {
+              "@path": "/context/namespace"
+            },
+            "every": 15,
+            "rows": {
+              "@path": "/data/sizing"
+            }
+          },
+          {
+            "id": "sizing_table",
+            "component": "DataTable",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "columns": [
+              "Container / metric",
+              "Usage per pod (now)",
+              "Peak per pod (since opened)",
+              "Request / limit per pod",
+              "Advice"
+            ],
+            "emptyText": "No sizing readings yet: metrics may be unavailable or the pods aren't running.",
+            "children": {
+              "componentId": "sizing_row",
+              "path": "/data/sizing"
+            }
+          },
+          {
+            "id": "sizing_row",
+            "component": "TableRow",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "cells": [
+              {
+                "@path": "label"
+              },
+              {
+                "@path": "usage"
+              },
+              {
+                "@path": "peak"
+              },
+              {
+                "@path": "current"
+              },
+              {
+                "@path": "advice"
+              }
+            ],
+            "highlight": {
+              "@path": "unhealthy"
+            },
+            "showActions": {
+              "@path": "canApply"
+            },
+            "actions": [
+              "btn_review"
+            ]
+          },
+          {
+            "id": "btn_review",
+            "component": "Button",
+            "child": "btn_review_text",
+            "action": {
+              "event": {
+                "name": "review_change",
+                "context": {
+                  "kind": {
+                    "@path": "/context/kind"
+                  },
+                  "namespace": {
+                    "@path": "/context/namespace"
+                  },
+                  "name": {
+                    "@path": "/context/name"
+                  },
+                  "change": "resources",
+                  "container": {
+                    "@path": "container"
+                  },
+                  "resource": {
+                    "@path": "resource"
+                  },
+                  "value": {
+                    "@path": "suggested"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "btn_review_text",
+            "component": "Text",
+            "text": "Review"
+          },
+          {
+            "id": "sec_usage",
+            "component": "Section",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "title": "Live usage (all pods)",
+            "children": [
+              "usage_caption",
+              "spark_row"
+            ]
+          },
+          {
+            "id": "usage_caption",
+            "component": "Text",
+            "variant": "caption",
+            "text": "Totals across all pods, sampled from when the view opens. The dashed line is the containers' limit (or request)."
+          },
+          {
+            "id": "spark_row",
+            "component": "Row",
+            "children": [
+              "spark_cpu",
+              "spark_mem"
+            ]
+          },
+          {
+            "id": "spark_cpu",
+            "component": "UsageSparkline",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "kind": {
+              "@path": "/context/kind"
+            },
+            "namespace": {
+              "@path": "/context/namespace"
+            },
+            "name": {
+              "@path": "/context/name"
+            },
+            "metric": "cpu",
+            "weight": 1
+          },
+          {
+            "id": "spark_mem",
+            "component": "UsageSparkline",
+            "@catalogId": "urn:rancher:a2ui:catalog:dashboard:v1",
+            "kind": {
+              "@path": "/context/kind"
+            },
+            "namespace": {
+              "@path": "/context/namespace"
+            },
+            "name": {
+              "@path": "/context/name"
+            },
+            "metric": "memory",
+            "weight": 1
+          }
+        ]
+      }
+    }
+  ]
+}

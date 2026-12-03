@@ -1,11 +1,11 @@
 {
-  "name": "a2ui-export-spike",
-  "description": "Hack Week spike: a composed A2UI view (right-sizing) as an ordinary Dashboard extension",
+  "name": "right-sizing",
+  "description": "Right-sizing (a composed A2UI view, exported from Rancher Dashboard)",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "rancher": {
     "annotations": {
-      "catalog.cattle.io/display-name": "A2UI Export Spike"
+      "catalog.cattle.io/display-name": "Right-sizing"
     }
   },
   "engines": {
