@@ -115,6 +115,11 @@ const requestedDraft = typeof route?.query?.draft === 'string' ? route.query.dra
 const editing = requestedDraft ? host.views.getDraft(requestedDraft) : undefined;
 const editingLocation = editing ? composeLocationOf(editing.pins) : undefined;
 const editingId = ref(editing && editingLocation ? editing.id : undefined);
+
+// The page's heading names the draft being edited.
+const emit = defineEmits<{ editing: [title: string | undefined] }>();
+
+watch(editingId, (id) => emit('editing', id ? editing?.title : undefined), { immediate: true });
 const draftMissing = !!requestedDraft && !editingId.value;
 
 if (editing && editingLocation) {
@@ -241,13 +246,7 @@ const locationOptions = LOCATIONS.map((value) => {
 <template>
   <div class="compose-run">
     <Banner
-      v-if="editingId"
-      color="info"
-      :label="t('a2uiDemo.compose.editing', { title: editing?.title }, true)"
-      data-testid="a2ui-compose-editing"
-    />
-    <Banner
-      v-else-if="draftMissing"
+      v-if="!editingId && draftMissing"
       color="warning"
       :label="t('a2uiDemo.compose.draftMissing', {}, true)"
       data-testid="a2ui-compose-draft-missing"

@@ -304,6 +304,28 @@ describe('composeRun editing a draft', () => {
     expect({ hasView: prompt.includes(JSON.stringify(bound)), endsWithChange: prompt.endsWith('The change: Drop the memory tile') }).toStrictEqual({ hasView: true, endsWithChange: true });
   });
 
+  it('tells the page which draft it is editing', async() => {
+    const wrapper = await mountRun();
+
+    expect(wrapper.emitted('editing')).toStrictEqual([['Health']]);
+  });
+
+  it('stops editing once the draft is published', async() => {
+    const wrapper = await mountRun();
+
+    await button(wrapper, 'a2ui-compose-publish')?.trigger('click');
+    await flush();
+
+    expect(wrapper.emitted('editing')).toStrictEqual([['Health'], [undefined]]);
+  });
+
+  it('tells the page it is not editing when the draft is gone', async() => {
+    mockQuery.draft = 'draft-gone';
+    const wrapper = await mountRun();
+
+    expect(wrapper.emitted('editing')).toStrictEqual([[undefined]]);
+  });
+
   it('says so and starts a new view when the draft is gone', async() => {
     mockQuery.draft = 'draft-gone';
     const wrapper = await mountRun();

@@ -6,9 +6,10 @@ a2uiDemo:
     composeAnother: Compose another view
   compose:
     title: Compose a view
-    intro: Build a view for a place in Dashboard instead of asking a question. The model drafts it once; where it's published it renders live for every resource, with no model call. Drafts are only yours until you publish them.
+    intro: A view for a place in Dashboard. The model drafts it once; published, it renders live for every resource with no model call. Drafts stay yours until you publish them.
     startOver: Start over
-    editing: 'Editing the draft "{title}". Change it with the inspector or by asking; Save draft updates it in place, and it stays yours until you publish it.'
+    editingTitle: 'Edit draft "{title}"'
+    editingSubtitle: Change it with the inspector or by asking. Save draft updates it in place, and it stays yours until you publish it.
     draftMissing: That draft isn't in this browser for the signed-in user (it may have been published or discarded), so this is a new view.
     where: Where it goes
     locationLabel: Location
