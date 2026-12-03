@@ -315,6 +315,7 @@ a2uiDemo:
     savedDraft: 'Saved "{title}" as a draft. Only you see it until you publish it.'
     draftBadge: Draft · only you
     draftTab: '{title} (draft)'
+    titleWithTime: '{title} · {when}'
     publish: Publish
     publishing: Publishing…
     discardDraft: Discard draft

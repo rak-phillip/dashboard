@@ -6,7 +6,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { useStore } from 'vuex';
 import { RcButton } from '@components/RcButton';
 import { Banner } from '@components/Banner';
-import { LabeledInput } from '@components/Form/LabeledInput';
 import Tabbed from '@shell/components/Tabbed/index.vue';
 import Tab from '@shell/components/Tabbed/Tab.vue';
 import { useI18n } from '@shell/composables/useI18n';
@@ -14,7 +13,9 @@ import { NAME as EXPLORER } from '@shell/config/product/explorer';
 import {
   A2uiHostDialogs, A2uiRolloutCard, DEMO_INGRESS_DOMAIN, SAVED_VIEW_ROUTE, syncSavedViewsNav, useDashboardA2uiHost
 } from '../host';
-import { savedViewsVersion, type SavedView } from '../host/saved-views';
+import { CLUSTER_VIEWS_NAMESPACE, savedViewsVersion, type SavedView } from '../host/saved-views';
+import { NAMESPACE } from '@shell/config/types';
+import NamespaceSelect from './NamespaceSelect.vue';
 import SavedViewSurface from './SavedViewSurface.vue';
 import type { ViewContext } from '../host/view-context';
 
@@ -33,7 +34,14 @@ const router = useRouter();
 const store = useStore();
 const { t } = useI18n(store);
 
-const namespace = ref(props.selectedNamespace || 'a2ui-demo');
+// Compose saves every view it composes in a2ui-views, so open there when it exists.
+function defaultNamespace() {
+  const loaded: { id?: string }[] = store.getters['allNamespaces']?.length ? store.getters['allNamespaces'] : store.getters['cluster/all'](NAMESPACE);
+
+  return loaded.some((ns) => ns.id === CLUSTER_VIEWS_NAMESPACE) ? CLUSTER_VIEWS_NAMESPACE : 'a2ui-demo';
+}
+
+const namespace = ref(props.selectedNamespace || defaultNamespace());
 const views = shallowRef<SavedView[]>([]);
 const opened = shallowRef<SavedView>();
 const viewRun = ref(0);
@@ -43,6 +51,24 @@ const error = ref<string>();
 // Direct side-nav view route renders full-width; the Views overview page uses Dashboard's side-tabs.
 const singleViewMode = computed(() => !!props.selectedViewId);
 const tabsKey = computed(() => views.value.map((v) => v.id).join(','));
+
+// Views can share a title (the model names them), so those say when they were made.
+const sharedTitles = computed(() => {
+  const counts = new Map<string, number>();
+
+  views.value.forEach((v) => counts.set(v.title, (counts.get(v.title) ?? 0) + 1));
+
+  return new Set(Array.from(counts).filter(([, count]) => count > 1).map(([title]) => title));
+});
+
+function tabLabel(view: SavedView) {
+  const when = new Date(view.createdAt).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
+  const title = sharedTitles.value.has(view.title) ? t('a2uiDemo.views.titleWithTime', { title: view.title, when }, true) : view.title;
+
+  return view.draft ? t('a2uiDemo.views.draftTab', { title }, true) : title;
+}
 
 const host = useDashboardA2uiHost({ namespace: () => namespace.value, ingressDomain: DEMO_INGRESS_DOMAIN });
 
@@ -64,6 +90,9 @@ async function refresh() {
     loading.value = false;
   }
 }
+
+// Picking another namespace lists its views.
+watch(namespace, () => refresh());
 
 // Saving, publishing or discarding anywhere on the page lists the views again.
 watch(savedViewsVersion, () => refresh());
@@ -89,7 +118,6 @@ async function remove(view: SavedView) {
 watch(() => [props.selectedNamespace, props.selectedViewId] as const, async([nextNs, nextId]) => {
   if (nextNs && nextNs !== namespace.value) {
     namespace.value = nextNs;
-    await refresh();
 
     return;
   }
@@ -117,11 +145,10 @@ onMounted(refresh);
       class="filter"
       @submit.prevent="refresh"
     >
-      <LabeledInput
+      <NamespaceSelect
         v-model:value="namespace"
         class="namespace"
         :label="t('a2uiDemo.live.namespace')"
-        :require-dirty="false"
       />
       <RcButton
         variant="secondary"
@@ -162,7 +189,7 @@ onMounted(refresh);
         v-for="(view, index) in views"
         :key="view.id"
         :name="view.id"
-        :label="view.draft ? t('a2uiDemo.views.draftTab', { title: view.title }, true) : view.title"
+        :label="tabLabel(view)"
         :weight="views.length - index"
       >
         <SavedViewSurface

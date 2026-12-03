@@ -352,7 +352,7 @@ function composePrompt(compose) {
     ...placement,
     '- Use live components so the view stays current: ResourceSummary, Query with a DataTable template over its rows, ResourceList, ResourceMap, UsageSparkline and VolumeUsage. Never put names, counts, statuses or findings from the cluster anywhere, in components or the data model; Dashboard rejects a template that names the sample.',
     '- You may call read-only tools on the sample to see what such a resource typically has, but the view describes what to look at, not what you found.',
-    `- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic.${ compose.location === 'workloadCard' ? '' : ' Title the top Section with the view\'s name.' }`,
+    `- No diagnosis, no fix buttons, no investigate buttons. Keep text short and generic.${ compose.location === 'workloadCard' ? '' : ' Title the top Section with a short, specific name for what the view shows, such as "Right-sizing" or "Total usage"; Dashboard uses it as the view\'s name, so never a generic word like "Troubleshooting", "Overview", "Status" or "Details".' }`,
     '- After rendering, reply in one or two sentences saying what the view shows. When the user asks for a change, redraw the whole surface with createSurface.',
     '- If the catalog can\'t express what the user asked for as a live template (for example, no component or query can select the resources they mean), don\'t render a partial or static substitute. Leave the surface unchanged and reply in one or two sentences: what you couldn\'t build and which capability is missing. The user sees your reply.',
   ].join('\n');

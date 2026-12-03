@@ -18,6 +18,7 @@ import {
 import EventLog from './EventLog.vue';
 import type { LogEntry } from './types';
 import { describeForModel } from '../host/extensions';
+import NamespaceSelect from './NamespaceSelect.vue';
 
 const RELAY_URL = '/a2ui-relay/diagnose/step';
 
@@ -204,12 +205,11 @@ onMounted(() => {
       class="ask"
       @submit.prevent="ask()"
     >
-      <LabeledInput
+      <NamespaceSelect
         v-model:value="namespace"
         class="namespace"
         :label="t('a2uiDemo.live.namespace')"
         :mode="started ? 'view' : 'edit'"
-        :require-dirty="false"
       />
       <LabeledInput
         v-model:value="question"
