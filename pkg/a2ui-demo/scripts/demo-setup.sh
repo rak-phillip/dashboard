@@ -138,6 +138,11 @@ cmd_reset() {
     step "Clean instance"
     if [[ "$(clean -n a2ui-demo get deploy checkout -o jsonpath='{.spec.replicas}' 2>/dev/null)" == 3 ]]; then ok "checkout present"
     else clean apply -f "$cluster_dir/checkout.yaml" >/dev/null && ok "checkout.yaml applied"; fi
+    # A Developer Load with Persist checked leaves a UIPlugin behind; the payoff loads right-sizing live.
+    local plugin
+    for plugin in $(clean -n cattle-ui-plugin-system get uiplugins.catalog.cattle.io -o name 2>/dev/null | grep '/right-sizing'); do
+      clean -n cattle-ui-plugin-system delete "$plugin" >/dev/null && ok "removed persisted extension ${plugin#*/}"
+    done
   fi
 
   step "Browser state (not reachable from here)"
@@ -205,6 +210,7 @@ cmd_status() {
   local views; views="$(prak get cm -A -l a2ui.rancher.io/view=true -o name 2>/dev/null | wc -l)"
   [[ "$views" == 0 ]] && ok "no saved views" || warn "$views saved views exist (fine mid-demo; reset clears them)"
   expect_ready prak cattle-ai-agent-system rancher-ai-agent '[1-9]*/*' "rancher-ai-agent is running"
+  prak -n cattle-ui-plugin-system get uiplugins.catalog.cattle.io "$liz_bundle" -o name >/dev/null 2>&1 && ok "Liz is loaded (persisted Developer Load)" || bad "Liz's UIPlugin $liz_bundle is missing: Developer Load it with Persist checked"
 
   if [[ -f "$state/token-refreshed" ]]; then
     local age=$(( ($(date +%s) - $(cat "$state/token-refreshed")) / 60 ))
@@ -215,6 +221,8 @@ cmd_status() {
     step "prak-2.17-a2ui-extension"
     expect_ready clean a2ui-demo checkout '0/3' "checkout never becomes Ready"
     expect_waiting clean a2ui-demo inventory 'ImagePullBackOff|ErrImagePull' "inventory can't pull its image"
+    local plugins; plugins="$(clean get uiplugins.catalog.cattle.io -A -o name 2>/dev/null | sed 's#.*/##' | paste -sd, -)"
+    [[ -z "$plugins" ]] && ok "no extensions installed" || bad "extensions installed: $plugins (reset removes right-sizing)"
   fi
 }
 
