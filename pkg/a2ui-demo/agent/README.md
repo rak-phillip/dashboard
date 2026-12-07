@@ -15,11 +15,13 @@ Run all commands from this directory. Download a kubeconfig for the `local` clus
 
 ## 1. Install the agent and llm-mock
 
-Clone both charts outside the repository, then install them the same way rancher-ai-ui's CI does (`.github/scripts/deploy-rancher-ai.sh`, without deleting the namespace):
+Clone both charts outside the repository at the commits the hack week ran, then install them the same way rancher-ai-ui's CI does (`.github/scripts/deploy-rancher-ai.sh`, without deleting the namespace):
 
 ```sh
-➤ git clone --depth 1 https://github.com/rancher/rancher-ai-agent.git /tmp/a2ui/rancher-ai-agent
-➤ git clone --depth 1 https://github.com/rancher-sandbox/rancher-ai-llm-mock.git /tmp/a2ui/rancher-ai-llm-mock
+➤ git clone https://github.com/rancher/rancher-ai-agent.git /tmp/a2ui/rancher-ai-agent
+➤ git -C /tmp/a2ui/rancher-ai-agent checkout c5bdfe0a0dbcac804e4e95456ad84c2e4e127392
+➤ git clone https://github.com/rancher-sandbox/rancher-ai-llm-mock.git /tmp/a2ui/rancher-ai-llm-mock
+➤ git -C /tmp/a2ui/rancher-ai-llm-mock checkout afc645c8af4441781c61f9478f19de24e72f216e
 ➤ export KUBECONFIG=$KUBECONFIG_FILE
 ➤ helm upgrade --install llm-mock /tmp/a2ui/rancher-ai-llm-mock/chart/llm-mock \
     -n cattle-ai-agent-system --create-namespace --wait
@@ -28,6 +30,39 @@ Clone both charts outside the repository, then install them the same way rancher
     --set ollamaUrl=http://localhost:11434 --set ollamaLlmModel=ollama --set activeLlm=ollama \
     --set llmMock.enabled=true --set llmMock.url=http://llm-mock --set insecureSkipTls=true \
     --set log.level=debug --set plan.enabled=false --set planApproval.enabled=false --wait
+```
+
+What the hack week ran on `prak-2.17-a2ui` (Rancher v2.17.0-head, read back on 2026-12-07 before the instance was torn down):
+
+| Piece | Version |
+|---|---|
+| `rancher-ai-agent` chart | `rancher-ai-agent-0.1.0` at `c5bdfe0` (2026-11-27), release `ai-agent` |
+| Agent image | `stgregistry.suse.com/rancher/rancher-ai-agent:v1.2.0-alpha.12` |
+| MCP server image | `stgregistry.suse.com/rancher/rancher-ai-mcp:v1.2.0-alpha.8` |
+| `llm-mock` chart | `llm-mock-0.1.0` at `afc645c` (2026-11-17), image `docker.io/rancher/rancher-ai-llm-mock:v1.2.4` |
+| Liz UI | rancher-ai-ui `task/a2ui-output-channel`, built as `rancher-ai-ui-1.2.0-dev.6` and Developer Loaded with Persist checked |
+
+After step 2, the release's values were these (keys omitted):
+
+```yaml
+activeLlm: generic-openai
+genericOpenaiLlmModel: google/gemini-2.5-pro
+genericOpenaiUrl: https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi
+global:
+  cattle:
+    systemDefaultRegistry: stgregistry.suse.com
+insecureSkipTls: true
+llmMock:
+  enabled: false
+  url: http://llm-mock
+log:
+  level: debug
+ollamaLlmModel: ollama
+ollamaUrl: http://localhost:11434
+plan:
+  enabled: false
+planApproval:
+  enabled: false
 ```
 
 ## 2. Point the agent at a real model

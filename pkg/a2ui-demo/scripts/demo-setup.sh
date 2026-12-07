@@ -17,6 +17,7 @@
 #   A2UI_CLEAN_KUBECONFIG  kubeconfig for prak-2.17-a2ui-extension's local cluster (optional; skipped if unset)
 #   A2UI_API               Rancher URL for yarn dev (default https://prak-2.17-a2ui.ui.rancher.space)
 #   A2UI_TIMELINE_PAUSE    seconds between orders revisions (default 60)
+#   A2UI_INGRESS_DOMAIN    DNS suffix for navidrome's Ingress host (default <A2UI_API's public IPv4>.nip.io)
 #
 # Logs, saved-view backups and the token timestamp go in
 # ${XDG_STATE_HOME:-~/.local/state}/a2ui-demo.
@@ -66,7 +67,7 @@ wait_port() { # name port seconds
 cmd_preflight() {
   step "Preflight"
   local t
-  for t in kubectl node yarn python3 gcloud ss curl setsid; do command -v "$t" >/dev/null && ok "$t found" || bad "$t not found"; done
+  for t in kubectl node yarn python3 gcloud ss curl setsid openssl getent; do command -v "$t" >/dev/null && ok "$t found" || bad "$t not found"; done
   if gcloud auth application-default print-access-token >/dev/null 2>&1; then ok "gcloud application-default credentials are valid"
   else bad "gcloud application-default credentials expired: run gcloud auth application-default login"; fi
   [[ -d "$pkg/server/node_modules" ]] && ok "relay dependencies installed" || bad "relay dependencies missing: (cd $pkg/server && npm ci)"
@@ -130,6 +131,23 @@ cmd_reset() {
   prak -n a2ui-shop delete issuer selfsigned payments-ca --ignore-not-found >/dev/null
   prak -n a2ui-shop delete secret shop-tls payments-tls --ignore-not-found >/dev/null
   prak apply -f "$cluster_dir/certs.yaml" >/dev/null && ok "certificates reapplied"
+
+  # navidrome is the healthy workload, so it's created when missing and otherwise left alone.
+  if prak -n a2ui-demo get deploy navidrome -o name >/dev/null 2>&1; then ok "navidrome present"
+  else
+    local domain="${A2UI_INGRESS_DOMAIN:-}" host="${api#*://}"
+    host="${host%%[:/]*}"
+    [[ -n "$domain" ]] || domain="$(getent ahostsv4 "$host" | awk 'NR==1 { print $1 }').nip.io"
+    if [[ "$domain" == .nip.io ]]; then bad "could not resolve $host: set A2UI_INGRESS_DOMAIN"
+    else
+      prak -n a2ui-demo get secret navidrome-secrets -o name >/dev/null 2>&1 \
+        || prak -n a2ui-demo create secret generic navidrome-secrets \
+          --from-literal=ND_PASSWORDENCRYPTIONKEY="$(openssl rand -hex 16)" >/dev/null
+      prak -n a2ui-demo label secret navidrome-secrets app=navidrome a2ui.rancher.io/created-by=a2ui-demo --overwrite >/dev/null
+      sed "s/INGRESS_DOMAIN/$domain/" "$cluster_dir/navidrome.yaml" | prak apply -f - >/dev/null \
+        && ok "navidrome created at http://navidrome.a2ui-demo.$domain/" || bad "navidrome could not be created"
+    fi
+  fi
 
   step "Rebuild orders' change timeline (about $((4 * ${A2UI_TIMELINE_PAUSE:-60} / 60 + 1)) minutes)"
   "$cluster_dir/timeline-history.sh" "$A2UI_PRAK_KUBECONFIG" "${A2UI_TIMELINE_PAUSE:-60}" | sed -u 's/^/  /' || bad "timeline-history.sh failed"

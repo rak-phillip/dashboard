@@ -1,0 +1,136 @@
+# The healthy app in the demo: Navidrome as review_app compiled it on Day 2, when Liz deployed it
+# from one sentence. The demo uses it as a working Deployment next to the broken ones (the Compose
+# sample switch, the storage view, the resource map). Captured from prak-2.17-a2ui on 2026-12-07 so a
+# fresh instance doesn't need a model call to get it back.
+#
+# Two values depend on the instance, so apply this through demo-setup.sh reset rather than directly:
+#   INGRESS_DOMAIN   replaced with <Rancher's public IPv4>.nip.io (A2UI_INGRESS_DOMAIN overrides it)
+#   navidrome-secrets  created separately with a random ND_PASSWORDENCRYPTIONKEY, and only if missing
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: a2ui-demo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: navidrome-data
+  namespace: a2ui-demo
+  labels:
+    a2ui.rancher.io/created-by: a2ui-demo
+    app: navidrome
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: navidrome-music
+  namespace: a2ui-demo
+  labels:
+    a2ui.rancher.io/created-by: a2ui-demo
+    app: navidrome
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: navidrome
+  namespace: a2ui-demo
+  labels:
+    a2ui.rancher.io/created-by: a2ui-demo
+    app: navidrome
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: navidrome
+  # review_app picks Recreate for a ReadWriteOnce volume, so this app has only the STOR-3 finding.
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: navidrome
+    spec:
+      containers:
+        - name: navidrome
+          image: deluan/navidrome:0.53.3
+          ports:
+            - name: http
+              containerPort: 4533
+          env:
+            - name: ND_MUSICFOLDER
+              value: /music
+            - name: ND_DATAFOLDER
+              value: /data
+            - name: ND_PORT
+              value: "4533"
+            - name: ND_LOGLEVEL
+              value: info
+            - name: ND_PASSWORDENCRYPTIONKEY
+              valueFrom:
+                secretKeyRef:
+                  name: navidrome-secrets
+                  key: ND_PASSWORDENCRYPTIONKEY
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: music
+              mountPath: /music
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: navidrome-data
+        - name: music
+          persistentVolumeClaim:
+            claimName: navidrome-music
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: navidrome
+  namespace: a2ui-demo
+  labels:
+    a2ui.rancher.io/created-by: a2ui-demo
+    app: navidrome
+spec:
+  selector:
+    app: navidrome
+  ports:
+    - name: http
+      port: 4533
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: navidrome
+  namespace: a2ui-demo
+  labels:
+    a2ui.rancher.io/created-by: a2ui-demo
+    app: navidrome
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: navidrome.a2ui-demo.INGRESS_DOMAIN
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: navidrome
+                port:
+                  name: http
