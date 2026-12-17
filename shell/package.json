@@ -137,7 +137,7 @@
     "vue3-virtual-scroll-list": "0.2.1",
     "vuedraggable": "4.1.0",
     "vuex": "4.1.0",
-    "webpack-bundle-analyzer": "4.10.2",
+    "webpack-bundle-analyzer": "5.2.0",
     "webpack-virtual-modules": "0.6.2",
     "worker-loader": "3.0.8",
     "xmlbuilder2": "4.0.1",
